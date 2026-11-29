@@ -4,7 +4,7 @@ import { CloseOutlined, PlusOutlined } from '@ant-design/icons'
 import dayjs, { type Dayjs } from 'dayjs'
 import locale from 'antd/locale/ru_RU'
 import type { Period } from '../../types/analytics'
-import { colors, borderRadius, spacing, transitions } from '../../styles/analytics'
+import { colors, spacing, transitions } from '../../styles/analytics'
 import { MAX_DASHBOARD_PERIODS, periodBgColor, periodColor } from './dashboardConstants'
 
 interface DashboardPeriodCardsProps {
