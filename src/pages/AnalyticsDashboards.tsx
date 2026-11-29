@@ -127,7 +127,6 @@ export default function AnalyticsDashboards() {
   const [dailyMetric, setDailyMetric] = useState<DashboardDailyMetric>('orders')
   const [stockNmId, setStockNmId] = useState<number | null>(null)
   const [fulfillment, setFulfillment] = useState<DashboardFulfillment>('ALL')
-  const [periodsPickerHint, setPeriodsPickerHint] = useState(false)
 
   useEffect(() => {
     localStorage.setItem(PERIODS_STORAGE_KEY, JSON.stringify(periods))
@@ -593,20 +592,6 @@ export default function AnalyticsDashboards() {
                   </Checkbox>
                 </Tooltip>
 
-                <div style={{ display: 'flex', gap: 8, marginLeft: 'auto', flexShrink: 0 }}>
-                  <Button disabled>По дням</Button>
-                  <Button
-                    type={periodsPickerHint ? 'primary' : 'default'}
-                    onClick={() => {
-                      setPeriodsPickerHint(true)
-                      const el = document.getElementById('dashboard-periods')
-                      el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-                      window.setTimeout(() => setPeriodsPickerHint(false), 1600)
-                    }}
-                  >
-                    Сравнить периоды
-                  </Button>
-                </div>
               </div>
 
               <div id="dashboard-periods">
@@ -615,7 +600,6 @@ export default function AnalyticsDashboards() {
                   onPeriodChange={handlePeriodChange}
                   onRemovePeriod={handleRemovePeriod}
                   onAddPeriod={handleAddPeriod}
-                  highlighted={periodsPickerHint}
                 />
               </div>
             </div>
@@ -661,7 +645,6 @@ export default function AnalyticsDashboards() {
                 data={rankingsQuery.data}
                 loading={rankingsQuery.isLoading || articleCatalogLoading}
                 error={rankingsQuery.isError ? 'Не удалось загрузить рейтинги' : null}
-                articles={filteredArticles}
                 moneySuffix={moneySuffix}
               />
             </section>

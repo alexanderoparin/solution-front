@@ -12,8 +12,6 @@ interface DashboardPeriodCardsProps {
   onPeriodChange: (periodId: number, dates: [Dayjs, Dayjs]) => void
   onRemovePeriod: (periodId: number) => void
   onAddPeriod: () => void
-  /** Подсветка блока (кнопка «Сравнить периоды»). */
-  highlighted?: boolean
 }
 
 /**
@@ -24,7 +22,6 @@ export default function DashboardPeriodCards({
   onPeriodChange,
   onRemovePeriod,
   onAddPeriod,
-  highlighted = false,
 }: DashboardPeriodCardsProps) {
   return (
     <div
@@ -33,10 +30,6 @@ export default function DashboardPeriodCards({
         flexWrap: 'wrap',
         gap: 12,
         alignItems: 'stretch',
-        outline: highlighted ? `2px solid ${colors.primary}` : 'none',
-        outlineOffset: 4,
-        borderRadius: borderRadius.md,
-        transition: 'outline 0.2s ease',
       }}
     >
       {periods.map((period, index) => (

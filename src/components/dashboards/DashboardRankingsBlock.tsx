@@ -1,8 +1,7 @@
-import { useMemo, useState, type CSSProperties } from 'react'
-import { Select, Spin } from 'antd'
-import { AppstoreOutlined } from '@ant-design/icons'
+import type { CSSProperties } from 'react'
+import { Spin } from 'antd'
 import { Link } from 'react-router-dom'
-import type { ArticleSummary, DashboardRankingItem, DashboardRankingsResponse } from '../../types/analytics'
+import type { DashboardRankingItem, DashboardRankingsResponse } from '../../types/analytics'
 import { colors, borderRadius, shadows, spacing, typography } from '../../styles/analytics'
 import { formatChangePercent } from './dashboardConstants'
 
@@ -10,20 +9,10 @@ interface DashboardRankingsBlockProps {
   data: DashboardRankingsResponse | undefined
   loading: boolean
   error: string | null
-  /** Артикулы из активных фильтров страницы — для селекта «Все товары». */
-  articles?: ArticleSummary[]
   moneySuffix?: string
 }
 
 type RankingVariant = 'orders' | 'growth' | 'decline'
-
-type ArticleFilterOption = {
-  value: string
-  label: string
-  title?: string
-  photoUrl?: string | null
-  isAll?: boolean
-}
 
 /**
  * Три карточки топ-5 с таблицами по требованиям: место, артикул, фото, название, метрики.
@@ -32,7 +21,6 @@ export default function DashboardRankingsBlock({
   data,
   loading,
   error,
-  articles = [],
   moneySuffix = 'руб',
 }: DashboardRankingsBlockProps) {
   if (loading) {
@@ -58,21 +46,18 @@ export default function DashboardRankingsBlock({
       <RankingCard
         title="Топ по заказам"
         items={data?.topByOrders ?? []}
-        articles={articles}
         moneySuffix={moneySuffix}
         variant="orders"
       />
       <RankingCard
         title="Максимальный рост"
         items={data?.topGrowth ?? []}
-        articles={articles}
         moneySuffix={moneySuffix}
         variant="growth"
       />
       <RankingCard
         title="Максимальное падение"
         items={data?.topDecline ?? []}
-        articles={articles}
         moneySuffix={moneySuffix}
         variant="decline"
       />
@@ -83,52 +68,14 @@ export default function DashboardRankingsBlock({
 function RankingCard({
   title,
   items,
-  articles,
   moneySuffix,
   variant,
 }: {
   title: string
   items: DashboardRankingItem[]
-  articles: ArticleSummary[]
   moneySuffix: string
   variant: RankingVariant
 }) {
-  const [filterNmId, setFilterNmId] = useState<string>('all')
-
-  const filterOptions = useMemo((): ArticleFilterOption[] => {
-    const source =
-      articles.length > 0
-        ? articles
-        : items.map((item) => ({
-            nmId: item.nmId,
-            title: item.title,
-            vendorCode: item.vendorCode,
-            photoTm: item.photoTm,
-          }))
-
-    return [
-      {
-        value: 'all',
-        label: 'Все товары',
-        title: 'Все товары',
-        isAll: true,
-      },
-      ...source.map((a) => ({
-        value: String(a.nmId),
-        label: [a.title, a.vendorCode, String(a.nmId)].filter(Boolean).join(' '),
-        title: a.title || a.vendorCode || String(a.nmId),
-        photoUrl: a.photoTm ?? null,
-        isAll: false,
-      })),
-    ]
-  }, [articles, items])
-
-  const visibleItems = useMemo(() => {
-    if (filterNmId === 'all') return items
-    const nmId = Number(filterNmId)
-    return items.filter((item) => item.nmId === nmId)
-  }, [items, filterNmId])
-
   const metricHeaders =
     variant === 'orders'
       ? (
@@ -173,119 +120,9 @@ function RankingCard({
         overflow: 'hidden',
       }}
     >
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: spacing.sm,
-          marginBottom: spacing.sm,
-        }}
-      >
-        <div style={{ ...typography.h3, margin: 0 }}>{title}</div>
-        <Select
-          value={filterNmId}
-          onChange={setFilterNmId}
-          options={filterOptions}
-          style={{ minWidth: 140, maxWidth: 180 }}
-          showSearch
-          optionFilterProp="label"
-          popupMatchSelectWidth={300}
-          listHeight={320}
-          virtual={false}
-          optionRender={(option) => {
-            const dataOpt = option.data as ArticleFilterOption
-            if (dataOpt.isAll) {
-              return (
-                <div style={{ display: 'flex', alignItems: 'center', padding: '2px 0' }}>
-                  <div
-                    style={{
-                      width: 32,
-                      height: 32,
-                      borderRadius: 4,
-                      marginRight: 10,
-                      backgroundColor: colors.primaryLight,
-                      color: colors.primary,
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      flexShrink: 0,
-                    }}
-                  >
-                    <AppstoreOutlined />
-                  </div>
-                  <span>Все товары</span>
-                </div>
-              )
-            }
-            return (
-              <div style={{ display: 'flex', alignItems: 'center', padding: '2px 0' }}>
-                {dataOpt.photoUrl ? (
-                  <img
-                    src={dataOpt.photoUrl}
-                    alt=""
-                    style={{
-                      width: 32,
-                      height: 32,
-                      objectFit: 'cover',
-                      borderRadius: 4,
-                      marginRight: 10,
-                      flexShrink: 0,
-                    }}
-                  />
-                ) : (
-                  <div
-                    style={{
-                      width: 32,
-                      height: 32,
-                      borderRadius: 4,
-                      marginRight: 10,
-                      flexShrink: 0,
-                      backgroundColor: colors.bgGrayLight,
-                    }}
-                  />
-                )}
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ fontSize: 12, color: colors.textSecondary }}>{option.value}</div>
-                  <div
-                    style={{
-                      fontSize: 13,
-                      whiteSpace: 'nowrap',
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                    }}
-                  >
-                    {dataOpt.title}
-                  </div>
-                </div>
-              </div>
-            )
-          }}
-          labelRender={(props) => {
-            if (props.value === 'all' || props.value == null) {
-              return <span>Все товары</span>
-            }
-            const article = articles.find((a) => String(a.nmId) === String(props.value))
-            const item = items.find((i) => String(i.nmId) === String(props.value))
-            const text = article?.title || item?.title || article?.vendorCode || String(props.value)
-            return (
-              <span
-                style={{
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap',
-                  display: 'block',
-                  maxWidth: 120,
-                }}
-              >
-                {text}
-              </span>
-            )
-          }}
-        />
-      </div>
+      <div style={{ ...typography.h3, margin: 0, marginBottom: spacing.sm }}>{title}</div>
 
-      {visibleItems.length === 0 ? (
+      {items.length === 0 ? (
         <div style={{ color: colors.textMuted, fontSize: 13 }}>Нет данных</div>
       ) : (
         <div style={{ overflowX: 'auto', flex: 1, minWidth: 0 }}>
@@ -314,7 +151,7 @@ function RankingCard({
               </tr>
             </thead>
             <tbody>
-              {visibleItems.map((item) => (
+              {items.map((item) => (
                 <RankingTableRow
                   key={`${title}-${item.nmId}`}
                   item={item}
