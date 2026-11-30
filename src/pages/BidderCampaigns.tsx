@@ -1,7 +1,7 @@
 import { useState, useMemo, useCallback, useEffect, type CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
-import { Spin, Input, Select, DatePicker, message, Alert, Switch, Pagination } from 'antd'
-import { SearchOutlined, CaretUpOutlined, CaretDownOutlined } from '@ant-design/icons'
+import { Spin, Input, Select, DatePicker, message, Alert, Switch, Pagination, Button, Tooltip } from 'antd'
+import { SearchOutlined, CaretUpOutlined, CaretDownOutlined, SyncOutlined } from '@ant-design/icons'
 import dayjs from 'dayjs'
 import 'dayjs/locale/ru'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -155,6 +155,31 @@ export default function BidderCampaigns() {
 
   const dateFromStr = dateRange[0].format('YYYY-MM-DD')
   const dateToStr = dateRange[1].format('YYYY-MM-DD')
+
+  const promotionSyncMutation = useMutation({
+    mutationFn: () =>
+      analyticsApi.enqueuePromotionSync(
+        isAdmin ? selectedSellerId ?? undefined : undefined,
+        selectedCabinetId ?? undefined,
+        dateFromStr,
+        dateToStr
+      ),
+    onSuccess: (data) => {
+      if (data.enqueued) {
+        message.success('Обновление РК поставлено в очередь')
+      } else {
+        message.info('Обновление РК за этот период уже есть в очереди')
+      }
+    },
+    onError: (err: unknown) => {
+      const ax = err as { response?: { data?: { error?: string; message?: string } } }
+      const msg =
+        ax.response?.data?.error ||
+        ax.response?.data?.message ||
+        'Не удалось поставить задачу обновления РК'
+      message.error(msg)
+    },
+  })
 
   const queryKey = [
     'bidder-campaigns-page',
@@ -490,47 +515,81 @@ export default function BidderCampaigns() {
                 width: '100%',
               }}
             >
-              <DatePicker.RangePicker
-                value={dateRange}
-                onChange={(dates) => {
-                  if (dates != null && dates[0] != null && dates[1] != null) {
-                    setDateRange([dates[0], dates[1]])
-                  }
+              <div
+                style={{
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  gap: spacing.md,
+                  alignItems: 'center',
+                  flex: '1 1 auto',
+                  minWidth: 0,
                 }}
-                format="DD.MM.YYYY"
-                placeholder={['Начало', 'Конец']}
-                style={{ width: 220, borderRadius: borderRadius.sm }}
-              />
-              <Input
-                placeholder="Поиск по ID кампании или названию"
-                prefix={<SearchOutlined style={{ color: colors.textMuted }} />}
-                value={campaignSearchQuery}
-                onChange={(e) => setCampaignSearchQuery(e.target.value)}
-                allowClear
-                style={{ maxWidth: 360, borderRadius: borderRadius.sm }}
-              />
-              <Select
-                placeholder="Статус"
-                value={filterStatus}
-                onChange={setFilterStatus}
-                options={[
-                  { value: 'all', label: 'Все' },
-                  { value: 'running', label: 'Работает' },
-                  { value: 'waiting', label: 'Ожидает слот' },
-                  { value: 'off', label: 'Выкл' },
-                ]}
-                style={{ minWidth: 160, borderRadius: borderRadius.sm }}
-              />
-              <Select
-                placeholder="Тип"
-                value={filterType ?? ''}
-                onChange={(v) => setFilterType(v === '' || v == null ? null : v)}
-                options={[
-                  { value: '', label: 'Все типы' },
-                  ...uniqueTypes.map((t) => ({ value: t, label: t })),
-                ]}
-                style={{ minWidth: 160, borderRadius: borderRadius.sm }}
-              />
+              >
+                <DatePicker.RangePicker
+                  value={dateRange}
+                  onChange={(dates) => {
+                    if (dates != null && dates[0] != null && dates[1] != null) {
+                      setDateRange([dates[0], dates[1]])
+                    }
+                  }}
+                  format="DD.MM.YYYY"
+                  placeholder={['Начало', 'Конец']}
+                  style={{ width: 220, borderRadius: borderRadius.sm }}
+                />
+                <Input
+                  placeholder="Поиск по ID кампании или названию"
+                  prefix={<SearchOutlined style={{ color: colors.textMuted }} />}
+                  value={campaignSearchQuery}
+                  onChange={(e) => setCampaignSearchQuery(e.target.value)}
+                  allowClear
+                  style={{ maxWidth: 360, borderRadius: borderRadius.sm }}
+                />
+                <Select
+                  placeholder="Статус"
+                  value={filterStatus}
+                  onChange={setFilterStatus}
+                  options={[
+                    { value: 'all', label: 'Все' },
+                    { value: 'running', label: 'Работает' },
+                    { value: 'waiting', label: 'Ожидает слот' },
+                    { value: 'off', label: 'Выкл' },
+                  ]}
+                  style={{ minWidth: 160, borderRadius: borderRadius.sm }}
+                />
+              </div>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: spacing.md,
+                  marginLeft: 'auto',
+                  flexShrink: 0,
+                  minWidth: 0,
+                }}
+              >
+                <Select
+                  placeholder="Тип"
+                  value={filterType ?? ''}
+                  onChange={(v) => setFilterType(v === '' || v == null ? null : v)}
+                  options={[
+                    { value: '', label: 'Все типы' },
+                    ...uniqueTypes.map((t) => ({ value: t, label: t })),
+                  ]}
+                  style={{ minWidth: 160, borderRadius: borderRadius.sm }}
+                />
+                <Tooltip title="Обновление выполняется в фоновом режиме и может занять некоторое время.">
+                  <Button
+                    type="default"
+                    icon={<SyncOutlined />}
+                    loading={promotionSyncMutation.isPending}
+                    disabled={selectedCabinetId == null}
+                    onClick={() => promotionSyncMutation.mutate()}
+                    style={{ borderRadius: borderRadius.sm, flexShrink: 0 }}
+                  >
+                    Обновить все РК
+                  </Button>
+                </Tooltip>
+              </div>
             </div>
 
             {controlBlocked && controlCapabilities?.message && (
