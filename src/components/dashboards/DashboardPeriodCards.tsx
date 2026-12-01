@@ -1,11 +1,15 @@
 import { useState } from 'react'
 import { DatePicker, Tooltip } from 'antd'
-import { CloseOutlined, PlusOutlined } from '@ant-design/icons'
+import { CalendarOutlined, CloseOutlined, PlusOutlined } from '@ant-design/icons'
 import dayjs, { type Dayjs } from 'dayjs'
 import locale from 'antd/locale/ru_RU'
 import type { Period } from '../../types/analytics'
 import { colors, spacing, transitions } from '../../styles/analytics'
-import { MAX_DASHBOARD_PERIODS, periodBgColor, periodColor } from './dashboardConstants'
+import {
+  MAX_DASHBOARD_PERIODS,
+  periodBgColorById,
+  periodColorById,
+} from './dashboardConstants'
 
 interface DashboardPeriodCardsProps {
   periods: Period[]
@@ -15,7 +19,7 @@ interface DashboardPeriodCardsProps {
 }
 
 /**
- * Цветные карточки периодов по макету: пастельная заливка, даты, крестик удаления.
+ * Цветные плашки периодов: полный ряд, даты текстом, цвет по номеру периода.
  */
 export default function DashboardPeriodCards({
   periods,
@@ -23,80 +27,107 @@ export default function DashboardPeriodCards({
   onRemovePeriod,
   onAddPeriod,
 }: DashboardPeriodCardsProps) {
+  const atMax = periods.length >= MAX_DASHBOARD_PERIODS
+  const columns = periods.length + 1
+
   return (
-    <div
-      style={{
-        display: 'flex',
-        flexWrap: 'wrap',
-        gap: 12,
-        alignItems: 'stretch',
-      }}
-    >
-      {periods.map((period, index) => (
-        <PeriodCard
-          key={period.id}
-          period={period}
-          index={index}
-          canRemove={periods.length > 1}
-          onPeriodChange={onPeriodChange}
-          onRemovePeriod={onRemovePeriod}
-        />
-      ))}
-      <button
-        type="button"
-        onClick={onAddPeriod}
-        disabled={periods.length >= MAX_DASHBOARD_PERIODS}
+    <div>
+      <div
+        className="dashboard-period-grid"
         style={{
-          minWidth: 148,
-          minHeight: 72,
-          borderRadius: 14,
-          border: `1.5px dashed ${colors.border}`,
-          backgroundColor: colors.bgWhite,
-          color: periods.length >= MAX_DASHBOARD_PERIODS ? colors.textMuted : colors.textSecondary,
-          cursor: periods.length >= MAX_DASHBOARD_PERIODS ? 'not-allowed' : 'pointer',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: 8,
-          padding: `${spacing.sm} ${spacing.md}`,
-          transition: transitions.fast,
-          fontSize: 13,
-          fontWeight: 500,
+          display: 'grid',
+          gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
+          gap: 12,
+          alignItems: 'stretch',
         }}
       >
-        <PlusOutlined />
-        Добавить период
-      </button>
+        {periods.map((period) => (
+          <PeriodCard
+            key={period.id}
+            period={period}
+            canRemove={periods.length > 1}
+            onPeriodChange={onPeriodChange}
+            onRemovePeriod={onRemovePeriod}
+          />
+        ))}
+        <button
+          type="button"
+          onClick={onAddPeriod}
+          disabled={atMax}
+          style={{
+            minHeight: 72,
+            borderRadius: 14,
+            border: `1.5px dashed ${colors.border}`,
+            backgroundColor: colors.bgWhite,
+            color: atMax ? colors.textMuted : colors.textSecondary,
+            cursor: atMax ? 'not-allowed' : 'pointer',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 4,
+            padding: `${spacing.sm} ${spacing.md}`,
+            transition: transitions.fast,
+          }}
+        >
+          <span
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 8,
+              fontSize: 13,
+              fontWeight: 500,
+            }}
+          >
+            {!atMax && <PlusOutlined />}
+            {atMax ? 'Выбрать период' : 'Добавить период'}
+          </span>
+          <span style={{ fontSize: 11, fontWeight: 400, color: colors.textMuted, lineHeight: 1.2 }}>
+            Максимум 5
+          </span>
+        </button>
+      </div>
       <div
         style={{
-          flexBasis: '100%',
           fontSize: 12,
           color: colors.textMuted,
-          marginTop: 2,
+          marginTop: 10,
         }}
       >
         Даты начала и окончания периода включены в расчёт
       </div>
+      <style>{`
+        @media (max-width: 1100px) {
+          #dashboard-periods .dashboard-period-grid {
+            grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+          }
+        }
+        @media (max-width: 720px) {
+          #dashboard-periods .dashboard-period-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+          }
+        }
+      `}</style>
     </div>
   )
 }
 
 function PeriodCard({
   period,
-  index,
   canRemove,
   onPeriodChange,
   onRemovePeriod,
 }: {
   period: Period
-  index: number
   canRemove: boolean
   onPeriodChange: (periodId: number, dates: [Dayjs, Dayjs]) => void
   onRemovePeriod: (periodId: number) => void
 }) {
   const [pickerOpen, setPickerOpen] = useState(false)
-  const accent = periodColor(index)
-  const bg = periodBgColor(index)
+  const accent = periodColorById(period.id)
+  const bg = periodBgColorById(period.id)
+  const fromLabel = dayjs(period.dateFrom).format('DD.MM.YYYY')
+  const toLabel = dayjs(period.dateTo).format('DD.MM.YYYY')
 
   return (
     <div
@@ -105,9 +136,7 @@ function PeriodCard({
         borderRadius: 14,
         border: `1px solid ${accent}33`,
         padding: '10px 12px 12px',
-        minWidth: 168,
-        maxWidth: 200,
-        flex: '1 1 168px',
+        minWidth: 0,
         position: 'relative',
         boxShadow: `0 1px 0 ${accent}22`,
       }}
@@ -120,7 +149,7 @@ function PeriodCard({
           marginBottom: 8,
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
           <span
             style={{
               width: 8,
@@ -128,10 +157,19 @@ function PeriodCard({
               borderRadius: '50%',
               backgroundColor: accent,
               display: 'inline-block',
+              flexShrink: 0,
               boxShadow: `0 0 0 3px ${accent}33`,
             }}
           />
-          <span style={{ fontSize: 12, fontWeight: 700, color: accent, letterSpacing: 0.2 }}>
+          <span
+            style={{
+              fontSize: 12,
+              fontWeight: 700,
+              color: accent,
+              letterSpacing: 0.2,
+              whiteSpace: 'nowrap',
+            }}
+          >
             Период {period.id}
           </span>
         </div>
@@ -149,6 +187,7 @@ function PeriodCard({
                 padding: 2,
                 lineHeight: 1,
                 fontSize: 11,
+                flexShrink: 0,
               }}
             >
               <CloseOutlined />
@@ -156,6 +195,32 @@ function PeriodCard({
           </Tooltip>
         )}
       </div>
+
+      <button
+        type="button"
+        onClick={() => setPickerOpen(true)}
+        style={{
+          width: '100%',
+          border: 'none',
+          background: 'transparent',
+          padding: 0,
+          margin: 0,
+          cursor: 'pointer',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 8,
+          textAlign: 'left',
+          color: colors.textPrimary,
+          fontSize: 12,
+          fontWeight: 500,
+          lineHeight: 1.35,
+        }}
+      >
+        <CalendarOutlined style={{ color: accent, fontSize: 14, flexShrink: 0 }} />
+        <span style={{ minWidth: 0, wordBreak: 'break-word' }}>
+          {fromLabel} → {toLabel}
+        </span>
+      </button>
 
       <DatePicker.RangePicker
         locale={locale.DatePicker}
@@ -169,18 +234,17 @@ function PeriodCard({
         allowClear={false}
         inputReadOnly
         format="DD.MM.YYYY"
-        separator="–"
-        size="small"
-        variant="borderless"
-        style={{
-          width: '100%',
-          backgroundColor: 'rgba(255,255,255,0.72)',
-          borderRadius: 8,
-          padding: '2px 4px',
-        }}
         open={pickerOpen}
         onOpenChange={setPickerOpen}
-        suffixIcon={null}
+        style={{
+          position: 'absolute',
+          opacity: 0,
+          pointerEvents: 'none',
+          width: 0,
+          height: 0,
+          overflow: 'hidden',
+        }}
+        getPopupContainer={(node) => node.parentElement ?? document.body}
       />
     </div>
   )

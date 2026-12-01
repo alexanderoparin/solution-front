@@ -3,33 +3,87 @@ import type { Period } from '../types/analytics'
 const PERIOD_COUNT = 4
 const PERIOD_DAYS = 3
 
+/** Сравнение периодов по хронологии (ранний → свежий). */
+export function comparePeriodsChronologically(a: Period, b: Period): number {
+  const fromCmp = a.dateFrom.localeCompare(b.dateFrom)
+  if (fromCmp !== 0) return fromCmp
+  const toCmp = a.dateTo.localeCompare(b.dateTo)
+  if (toCmp !== 0) return toCmp
+  return a.id - b.id
+}
+
+/** Сортировка по хронологии без смены номеров (цвет за номером не прыгает). */
+export function sortPeriodsChronologically(periods: Period[]): Period[] {
+  return [...periods].sort(comparePeriodsChronologically)
+}
+
+/**
+ * Сортировка по хронологии и нумерация 1..N.
+ * Период 1 — самый ранний; цвет везде берётся от этого номера.
+ */
+export function sortAndRenumberPeriods(periods: Period[]): Period[] {
+  return sortPeriodsChronologically(periods).map((period, index) => ({
+    ...period,
+    id: index + 1,
+    name: `период №${index + 1}`,
+  }))
+}
+
+/**
+ * Свободный номер периода 1..maxCount (для добавления без перекраски остальных).
+ */
+export function allocatePeriodId(periods: Period[], maxCount: number): number {
+  const used = new Set(periods.map((period) => period.id))
+  for (let id = 1; id <= maxCount; id++) {
+    if (!used.has(id)) return id
+  }
+  return periods.length + 1
+}
+
+/**
+ * Нормализация из localStorage: порядок по датам; если нумерация «наоборот» — перенумеровать.
+ */
+export function normalizeLoadedPeriods(periods: Period[]): Period[] {
+  const sorted = sortPeriodsChronologically(periods)
+  if (sorted.length < 2) return sorted
+  const earliestId = sorted[0].id
+  const latestId = sorted[sorted.length - 1].id
+  if (earliestId > latestId) {
+    return sortAndRenumberPeriods(sorted)
+  }
+  const ids = new Set(sorted.map((period) => period.id))
+  if (ids.size !== sorted.length || sorted.some((period) => period.id < 1)) {
+    return sortAndRenumberPeriods(sorted)
+  }
+  return sorted
+}
+
 /**
  * Генерирует 4 периода по 3 дня, начиная со вчерашней даты.
- * Периоды не пересекаются.
+ * Периоды не пересекаются. Период 1 — самый ранний.
  */
 export function generateDefaultPeriods(): Period[] {
   const yesterday = new Date()
   yesterday.setDate(yesterday.getDate() - 1)
-  
+
   const periods: Period[] = []
-  
+
   for (let i = 0; i < PERIOD_COUNT; i++) {
     const periodEnd = new Date(yesterday)
     periodEnd.setDate(periodEnd.getDate() - i * PERIOD_DAYS)
-    
+
     const periodStart = new Date(periodEnd)
     periodStart.setDate(periodStart.getDate() - (PERIOD_DAYS - 1))
-    
+
     periods.push({
-      id: i + 1,
-      name: `период №${i + 1}`,
+      id: 0,
+      name: '',
       dateFrom: formatDate(periodStart),
       dateTo: formatDate(periodEnd),
     })
   }
-  
-  // Возвращаем периоды в обратном порядке: самый старый первым, самый новый последним
-  return periods.reverse()
+
+  return sortAndRenumberPeriods(periods)
 }
 
 /**

@@ -7,7 +7,7 @@ import {
   ResponsiveContainer,
 } from 'recharts'
 import type { AggregatedMetrics, Period } from '../../types/analytics'
-import { colors, shadows, spacing } from '../../styles/analytics'
+import { colors, borderRadius, shadows, spacing } from '../../styles/analytics'
 import {
   KPI_ICON_TONES,
   KPI_PRIMARY,
@@ -16,7 +16,7 @@ import {
   formatChangePercent,
   formatKpiSparkValue,
   formatKpiValue,
-  periodColor,
+  periodColorById,
   type KpiMetricDef,
 } from './dashboardConstants'
 import { DashboardKpiIcon } from './DashboardKpiIcons'
@@ -30,7 +30,7 @@ interface DashboardKpiCardsProps {
 }
 
 /**
- * KPI в 2 ряда по макету: 5 сверху + 6 снизу; кастомные иконки.
+ * KPI в 2 ряда по макету: 5 сверху + 6 снизу; полоски периодов 4px.
  */
 export default function DashboardKpiCards({
   periods,
@@ -47,23 +47,28 @@ export default function DashboardKpiCards({
   )
 
   return (
-    <div>
+    <div
+      style={{
+        backgroundColor: colors.bgWhite,
+        borderRadius: borderRadius.md,
+        border: `1px solid ${colors.border}`,
+        boxShadow: shadows.sm,
+        padding: spacing.md,
+      }}
+    >
       <div
         style={{
           display: 'flex',
           alignItems: 'center',
-          justifyContent: 'space-between',
-          marginBottom: spacing.md,
+          justifyContent: 'flex-start',
+          marginBottom: spacing.sm,
         }}
       >
-        <h2 style={{ fontSize: 18, fontWeight: 600, margin: 0, color: colors.textPrimary }}>
-          Ключевые показатели
-        </h2>
         <Button
           type="link"
           onClick={() => setExpanded((v) => !v)}
           icon={expanded ? <UpOutlined /> : <DownOutlined />}
-          style={{ paddingInline: 0 }}
+          style={{ paddingInline: 0, height: 'auto' }}
         >
           {expanded ? 'Свернуть дашборды' : 'Развернуть дашборды'}
         </Button>
@@ -80,7 +85,7 @@ export default function DashboardKpiCards({
           Нет данных для выбранных фильтров
         </div>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <div className="dashboard-kpi-row dashboard-kpi-row-5">
             {KPI_PRIMARY.map((def) => (
               <KpiCard
@@ -111,7 +116,7 @@ export default function DashboardKpiCards({
       <style>{`
         .dashboard-kpi-row {
           display: grid;
-          gap: 12px;
+          gap: 10px;
           align-items: start;
         }
         .dashboard-kpi-row-5 {
@@ -173,35 +178,38 @@ function KpiCard({
     i: index,
     periodId: p.id,
     v: Number(aggregatedMetrics[p.id]?.[def.field] ?? 0),
-    /** Цвет как на карточке периода (по id), не по индексу сортировки. */
-    color: periodColor(Math.max(0, p.id - 1)),
+    color: periodColorById(p.id),
   }))
 
   const tone = KPI_ICON_TONES[def.iconTone]
   const label = def.isMoney ? `${def.label}, ${moneySuffix}` : def.label
-  /** Неразрывный пробел перед номером — иначе «2» уезжает на следующую строку. */
-  const prevPeriodLabel = prev ? `к периоду\u00A0${prev.id}` : null
+  /**
+   * Текущий = последний период, база сравнения = предпоследний.
+   * Подпись «к периоду N» — номер базы (при 5 периодах — к периоду 4).
+   */
+  const comparePeriodLabel = prev ? `к периоду\u00A0${prev.id}` : null
+  const changeArrow = change == null ? '' : change >= 0 ? '↑ ' : '↓ '
 
   return (
     <div
       style={{
         backgroundColor: tone.cardBg,
-        borderRadius: 16,
+        borderRadius: 14,
         border: `1px solid ${colors.border}`,
         boxShadow: shadows.sm,
-        padding: '16px 12px 10px',
+        padding: '10px 10px 8px',
         display: 'flex',
         flexDirection: 'column',
-        gap: 8,
+        gap: 6,
         boxSizing: 'border-box',
       }}
     >
-      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
         <span
           style={{
-            width: 48,
-            height: 48,
-            borderRadius: 14,
+            width: 34,
+            height: 34,
+            borderRadius: 10,
             backgroundColor: tone.bg,
             display: 'inline-flex',
             alignItems: 'center',
@@ -209,38 +217,38 @@ function KpiCard({
             flexShrink: 0,
           }}
         >
-          <DashboardKpiIcon metricKey={def.key} color={tone.fg} size={26} />
+          <DashboardKpiIcon metricKey={def.key} color={tone.fg} size={18} />
         </span>
 
         <div style={{ flex: 1, minWidth: 0 }}>
-          {/* Название на всю ширину справа от иконки — без конкуренции со sparkline */}
           <div
             style={{
-              height: 18,
-              fontSize: 12,
+              fontSize: 11,
               color: colors.textSecondary,
-              lineHeight: '18px',
+              lineHeight: 1.2,
               fontWeight: 500,
               whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
             }}
           >
             {label}
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 2 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 2 }}>
             <div
               style={{
                 flex: 1,
                 minWidth: 0,
-                fontSize: 22,
+                fontSize: 20,
                 fontWeight: 700,
                 color: colors.textPrimary,
-                lineHeight: 1.15,
+                lineHeight: 1.1,
               }}
             >
               {formatKpiValue(value == null ? null : Number(value), def)}
             </div>
-            <div style={{ width: 64, height: 40, flexShrink: 0 }}>
+            <div style={{ width: 56, height: 32, flexShrink: 0 }}>
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={sparkData} margin={{ top: 2, right: 0, left: 0, bottom: 0 }}>
                   <defs>
@@ -264,7 +272,7 @@ function KpiCard({
                           key={`dot-${index}`}
                           cx={cx}
                           cy={cy}
-                          r={2.5}
+                          r={2}
                           fill={tone.fg}
                           stroke="#fff"
                           strokeWidth={1}
@@ -280,18 +288,20 @@ function KpiCard({
 
           <div
             style={{
-              fontSize: 12,
-              lineHeight: 1.3,
-              marginTop: 2,
+              fontSize: 11,
+              lineHeight: 1.2,
+              marginTop: 1,
               whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
             }}
           >
-            {change != null && prevPeriodLabel ? (
+            {change != null && comparePeriodLabel ? (
               <>
                 <span style={{ color: changeColor, fontWeight: 700 }}>
-                  {formatChangePercent(change)}
+                  {changeArrow}{formatChangePercent(change)}
                 </span>
-                <span style={{ color: colors.textMuted }}> {prevPeriodLabel}</span>
+                <span style={{ color: colors.textMuted }}> {comparePeriodLabel}</span>
               </>
             ) : (
               <span style={{ color: colors.textMuted }}>—</span>
@@ -304,22 +314,39 @@ function KpiCard({
         style={{
           display: 'grid',
           gridTemplateColumns: `repeat(${Math.max(sparkData.length, 1)}, minmax(0, 1fr))`,
-          gap: 2,
+          gap: 4,
         }}
       >
         {sparkData.map((p) => (
           <div
             key={p.i}
             style={{
-              textAlign: 'center',
-              fontSize: 10,
-              fontWeight: 600,
-              color: p.color,
-              lineHeight: 1.2,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 3,
+              minWidth: 0,
             }}
             title={`Период ${p.periodId}`}
           >
-            {formatKpiSparkValue(p.v, def)}
+            <div
+              style={{
+                height: 4,
+                borderRadius: 2,
+                backgroundColor: p.color,
+                width: '100%',
+              }}
+            />
+            <div
+              style={{
+                textAlign: 'center',
+                fontSize: 10,
+                fontWeight: 500,
+                color: colors.textSecondary,
+                lineHeight: 1.15,
+              }}
+            >
+              {formatKpiSparkValue(p.v, def)}
+            </div>
           </div>
         ))}
       </div>

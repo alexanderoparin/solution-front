@@ -1,16 +1,16 @@
 import type { AggregatedMetrics } from '../../types/analytics'
 import type { DashboardDailyMetric } from '../../types/analytics'
 
-/** Цвета периодов P1–P5 по макету. */
-export const PERIOD_COLORS = ['#8B5CF6', '#3B82F6', '#10B981', '#F59E0B', '#EC4899'] as const
+/** Цвета периодов P1–P5 по макету дашбордов (закреплены за номером). */
+export const PERIOD_COLORS = ['#7C3AED', '#0891B2', '#16A34A', '#D4A106', '#DC2626'] as const
 
 /** Пастельные заливки карточек периодов (фон). */
 export const PERIOD_BG_COLORS = [
   '#F3E8FF',
-  '#DBEAFE',
-  '#D1FAE5',
-  '#FEF3C7',
-  '#FCE7F3',
+  '#E0F7FA',
+  '#DCFCE7',
+  '#FEF9C3',
+  '#FEE2E2',
 ] as const
 
 export const MAX_DASHBOARD_PERIODS = 5
@@ -71,22 +71,81 @@ export const KPI_ICON_TONES: Record<KpiIconTone, { bg: string; fg: string; cardB
   slate: { bg: '#F1F5F9', fg: '#475569', cardBg: '#F8FAFC' },
 }
 
+/** FBO/FBS на дашборде остатков (как в макете). */
+export const STOCK_FBO_COLOR = '#7C3AED'
+export const STOCK_FBS_COLOR = '#22C55E'
+
+/** Цвета размеров для списка распределения. */
+export const SIZE_COLORS: Record<string, string> = {
+  XS: '#86EFAC',
+  S: '#7C3AED',
+  M: '#60A5FA',
+  L: '#22C55E',
+  XL: '#FB923C',
+  XXL: '#FACC15',
+}
+
+const SIZE_COLOR_FALLBACK = ['#7C3AED', '#0891B2', '#16A34A', '#D4A106', '#DC2626', '#60A5FA', '#FB923C', '#FACC15'] as const
+
+/** Цвет точки размера: известные XS…XXL или стабильный fallback. */
+export function sizeColor(size: string): string {
+  const known = SIZE_COLORS[size]
+  if (known) return known
+  let hash = 0
+  for (let i = 0; i < size.length; i++) {
+    hash = (hash * 31 + size.charCodeAt(i)) >>> 0
+  }
+  return SIZE_COLOR_FALLBACK[hash % SIZE_COLOR_FALLBACK.length]
+}
+
+const LETTER_SIZE_ORDER = ['XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL', '4XL', '5XL'] as const
+
+/** Сравнение размеров по возрастанию: буквенные XS→…→XXL, затем числовые (обувь). */
+export function compareSizes(a: string, b: string): number {
+  const ai = LETTER_SIZE_ORDER.indexOf(a.toUpperCase() as (typeof LETTER_SIZE_ORDER)[number])
+  const bi = LETTER_SIZE_ORDER.indexOf(b.toUpperCase() as (typeof LETTER_SIZE_ORDER)[number])
+  if (ai >= 0 || bi >= 0) {
+    if (ai < 0) return 1
+    if (bi < 0) return -1
+    return ai - bi
+  }
+  const an = Number(a.replace(',', '.'))
+  const bn = Number(b.replace(',', '.'))
+  if (!Number.isNaN(an) && !Number.isNaN(bn)) {
+    return an - bn
+  }
+  return a.localeCompare(b, 'ru')
+}
+
+/** Чипы метрик на графике «Динамика ключевых метрик». */
 export const DAILY_METRIC_OPTIONS: { value: DashboardDailyMetric; label: string }[] = [
-  { value: 'orders', label: 'Заказы, шт' },
-  { value: 'ordersAmount', label: 'Заказы, ₽' },
+  { value: 'orders', label: 'Заказы' },
+  { value: 'ordersAmount', label: 'Сумма заказов' },
   { value: 'transitions', label: 'Переходы' },
-  { value: 'cart', label: 'Корзина, шт' },
-  { value: 'costs', label: 'Затраты, ₽' },
+  { value: 'cart', label: 'Корзины' },
+  { value: 'costs', label: 'Затраты' },
   { value: 'clicks', label: 'Клики' },
   { value: 'views', label: 'Просмотры' },
 ]
 
+/** Цвет по нулевому индексу в палитре (0 = Период 1). */
 export function periodColor(index: number): string {
   return PERIOD_COLORS[index % PERIOD_COLORS.length]
 }
 
 export function periodBgColor(index: number): string {
   return PERIOD_BG_COLORS[index % PERIOD_BG_COLORS.length]
+}
+
+/**
+ * Цвет периода по его номеру (1..N). Один и тот же для плашки, KPI, графика и легенды.
+ */
+export function periodColorById(periodId: number): string {
+  return periodColor(Math.max(0, periodId - 1))
+}
+
+export function periodBgColorById(periodId: number): string {
+  return periodBgColor(Math.max(0, periodId - 1))
 }
 
 /**

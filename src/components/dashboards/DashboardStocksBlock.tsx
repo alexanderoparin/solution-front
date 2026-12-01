@@ -1,12 +1,10 @@
-import { useMemo } from 'react'
-import { Select, Spin, Segmented } from 'antd'
+import { useMemo, type CSSProperties } from 'react'
+import { Select, Spin } from 'antd'
 import { AppstoreOutlined } from '@ant-design/icons'
 import {
   Bar,
   BarChart,
-  Cell,
-  Pie,
-  PieChart,
+  CartesianGrid,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -14,7 +12,13 @@ import {
 } from 'recharts'
 import dayjs from 'dayjs'
 import type { ArticleSummary, DashboardFulfillment, DashboardStocksResponse } from '../../types/analytics'
-import { colors, borderRadius, shadows, spacing, typography } from '../../styles/analytics'
+import { colors, shadows, spacing } from '../../styles/analytics'
+import {
+  compareSizes,
+  sizeColor,
+  STOCK_FBO_COLOR,
+  STOCK_FBS_COLOR,
+} from './dashboardConstants'
 
 type ArticleSelectOption = {
   value: string
@@ -26,7 +30,10 @@ type ArticleSelectOption = {
 }
 
 interface DashboardStocksBlockProps {
-  data: DashboardStocksResponse | undefined
+  /** Общие остатки кабинета (кольцо FBO/FBS + «Обновлено»). */
+  overview: DashboardStocksResponse | undefined
+  /** Остатки по размерам (столбцы и список — один набор). */
+  sizeData: DashboardStocksResponse | undefined
   loading: boolean
   error: string | null
   nmId: number | null
@@ -35,14 +42,36 @@ interface DashboardStocksBlockProps {
   onFulfillmentChange: (value: DashboardFulfillment) => void
 }
 
-const FBO_COLOR = '#8B5CF6'
-const FBS_COLOR = '#10B981'
+const CARD_STYLE: CSSProperties = {
+  minWidth: 0,
+  backgroundColor: '#FFFFFF',
+  borderRadius: 12,
+  border: `1px solid ${colors.border}`,
+  boxShadow: shadows.sm,
+  padding: 16,
+  display: 'flex',
+  flexDirection: 'column',
+}
+
+const MODE_OPTIONS: { value: DashboardFulfillment; label: string }[] = [
+  { value: 'ALL', label: 'Все остатки' },
+  { value: 'FBO', label: 'FBO' },
+  { value: 'FBS', label: 'FBS' },
+]
+
+const DONUT_SIZE = 200
+const DONUT_RADIUS = 78
+const DONUT_STROKE = 30
+const DONUT_GAP = 3
+const BAR_MAX_WIDTH = 56
+const SIZE_BODY_HEIGHT = 200
 
 /**
- * Остатки: donut FBO/FBS, bar по размерам, список размеров, время обновления.
+ * Три отдельные карточки остатков в ряд (макет дашбордов).
  */
 export default function DashboardStocksBlock({
-  data,
+  overview,
+  sizeData,
   loading,
   error,
   nmId,
@@ -50,33 +79,25 @@ export default function DashboardStocksBlock({
   onNmIdChange,
   onFulfillmentChange,
 }: DashboardStocksBlockProps) {
-  const donutData = useMemo(() => {
-    if (!data) return []
-    return [
-      { name: 'FBO', value: data.fbo, color: FBO_COLOR },
-      { name: 'FBS', value: data.fbs, color: FBS_COLOR },
-    ].filter((d) => d.value > 0)
-  }, [data])
+  const sizeRows = useMemo(() => {
+    const rows = [...(sizeData?.bySize ?? [])].sort((a, b) => compareSizes(a.size, b.size))
+    return rows.map((row) => {
+      const fbo = fulfillment === 'FBS' ? 0 : row.fbo
+      const fbs = fulfillment === 'FBO' ? 0 : row.fbs
+      return {
+        size: row.size,
+        fbo,
+        fbs,
+        total: fbo + fbs,
+      }
+    })
+  }, [sizeData?.bySize, fulfillment])
 
-  const sizeBars = useMemo(() => {
-    if (!data?.bySize) return []
-    return data.bySize
-      .filter((s) => s.total > 0)
-      .map((s) => ({
-        size: s.size,
-        fbo: s.fbo,
-        fbs: s.fbs,
-        total: s.total,
-      }))
-  }, [data])
-
-  const maxSizeTotal = useMemo(
-    () => sizeBars.reduce((max, s) => Math.max(max, s.total), 0) || 1,
-    [sizeBars]
-  )
+  const showFbo = fulfillment === 'ALL' || fulfillment === 'FBO'
+  const showFbs = fulfillment === 'ALL' || fulfillment === 'FBS'
 
   const articleOptions = useMemo((): ArticleSelectOption[] => {
-    const articles: ArticleSummary[] = data?.articles ?? []
+    const articles: ArticleSummary[] = overview?.articles ?? sizeData?.articles ?? []
     return [
       {
         value: 'all',
@@ -93,357 +114,561 @@ export default function DashboardStocksBlock({
         isAll: false,
       })),
     ]
-  }, [data?.articles])
+  }, [overview?.articles, sizeData?.articles])
 
   const selectedArticle = useMemo(() => {
     if (nmId == null) return null
-    return (data?.articles ?? []).find((a) => a.nmId === nmId) ?? null
-  }, [data?.articles, nmId])
+    const articles = overview?.articles ?? sizeData?.articles ?? []
+    return articles.find((a) => a.nmId === nmId) ?? null
+  }, [overview?.articles, sizeData?.articles, nmId])
+
+  const fbo = overview?.fbo ?? 0
+  const fbs = overview?.fbs ?? 0
+  const total = fbo + fbs
+  const fboPct = total > 0 ? (fbo / total) * 100 : 0
+  const fbsPct = total > 0 ? (fbs / total) * 100 : 0
+  const updatedAt = overview?.updatedAt ?? sizeData?.updatedAt ?? null
+
+  /** Ширина области графика: при многих размерах (обувь) — горизонтальный скролл. */
+  const chartMinWidth = Math.max(sizeRows.length * 72, 320)
+
+  if (loading) {
+    return (
+      <div style={{ ...CARD_STYLE, height: 280, alignItems: 'center', justifyContent: 'center' }}>
+        <Spin />
+      </div>
+    )
+  }
+
+  if (error) {
+    return <div style={{ ...CARD_STYLE, color: colors.error }}>{error}</div>
+  }
+
+  if (!overview && !sizeData) {
+    return (
+      <div style={{ ...CARD_STYLE, color: colors.textMuted }}>
+        Нет остатков по выбранным фильтрам
+      </div>
+    )
+  }
 
   return (
-    <div
-      style={{
-        backgroundColor: colors.bgWhite,
-        borderRadius: borderRadius.md,
-        border: `1px solid ${colors.border}`,
-        boxShadow: shadows.sm,
-        padding: spacing.lg,
-      }}
-    >
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: spacing.md,
-          marginBottom: spacing.md,
-        }}
-      >
-        <div style={{ ...typography.h3 }}>Складские остатки</div>
-        <div style={{ display: 'flex', gap: spacing.sm, flexWrap: 'wrap', alignItems: 'center' }}>
-          <Select
-            value={nmId == null ? 'all' : String(nmId)}
-            onChange={(v) => onNmIdChange(v === 'all' ? null : Number(v))}
-            options={articleOptions}
-            style={{ minWidth: 280 }}
-            showSearch
-            optionFilterProp="label"
-            listHeight={360}
-            virtual={false}
-            popupMatchSelectWidth={360}
-            optionRender={(option) => {
-              const dataOpt = option.data as ArticleSelectOption
-              if (dataOpt.isAll) {
-                return (
-                  <div style={{ display: 'flex', alignItems: 'center', padding: '4px 0' }}>
-                    <div
-                      style={{
-                        width: 40,
-                        height: 40,
-                        borderRadius: 4,
-                        marginRight: 12,
-                        backgroundColor: colors.primaryLight,
-                        color: colors.primary,
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        flexShrink: 0,
-                        fontSize: 18,
-                      }}
-                    >
-                      <AppstoreOutlined />
-                    </div>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: 12, color: colors.textSecondary }}>Все</div>
-                      <div
-                        style={{
-                          fontSize: 14,
-                          whiteSpace: 'nowrap',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                        }}
-                      >
-                        Все артикулы
-                      </div>
-                    </div>
-                  </div>
-                )
-              }
-              return (
-                <div style={{ display: 'flex', alignItems: 'center', padding: '4px 0' }}>
-                  {dataOpt.photoUrl ? (
-                    <img
-                      src={dataOpt.photoUrl}
-                      alt=""
-                      style={{
-                        width: 40,
-                        height: 40,
-                        objectFit: 'cover',
-                        borderRadius: 4,
-                        marginRight: 12,
-                        flexShrink: 0,
-                      }}
-                    />
-                  ) : (
-                    <div
-                      style={{
-                        width: 40,
-                        height: 40,
-                        borderRadius: 4,
-                        marginRight: 12,
-                        flexShrink: 0,
-                        backgroundColor: colors.bgGray,
-                      }}
-                    />
-                  )}
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 12, color: colors.textSecondary }}>{option.value}</div>
-                    <div
-                      style={{
-                        fontSize: 14,
-                        whiteSpace: 'nowrap',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                      }}
-                      title={dataOpt.title}
-                    >
-                      {dataOpt.title || '—'}
-                    </div>
-                  </div>
-                </div>
-              )
+    <div>
+      <div className="dashboard-stocks-grid">
+        {/* 1. Кольцо */}
+        <section style={CARD_STYLE}>
+          <div style={cardHeadStyle}>
+            <h3 style={cardTitleStyle}>Остатки FBO / FBS</h3>
+          </div>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 20,
+              flex: 1,
+              minHeight: SIZE_BODY_HEIGHT,
             }}
-            labelRender={(props) => {
-              if (props.value === 'all' || props.value == null) {
+          >
+            <StockDonut fbo={fbo} fbs={fbs} total={total} />
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 20, minWidth: 0 }}>
+              <DonutLegendRow color={STOCK_FBO_COLOR} label="FBO" percent={fboPct} amount={fbo} />
+              <DonutLegendRow color={STOCK_FBS_COLOR} label="FBS" percent={fbsPct} amount={fbs} />
+            </div>
+          </div>
+        </section>
+
+        {/* 2. Столбцы */}
+        <section style={CARD_STYLE}>
+          <div style={{ ...cardHeadStyle, rowGap: 8 }}>
+            <h3 style={cardTitleStyle}>Остатки по размерам</h3>
+            <Select
+              value={nmId == null ? 'all' : String(nmId)}
+              onChange={(v) => onNmIdChange(v === 'all' ? null : Number(v))}
+              options={articleOptions}
+              style={{ minWidth: 150, maxWidth: 220 }}
+              showSearch
+              optionFilterProp="label"
+              listHeight={360}
+              popupMatchSelectWidth={320}
+              optionRender={(option) => renderArticleOption(option.data as ArticleSelectOption)}
+              labelRender={(props) => renderArticleLabel(props.value, selectedArticle)}
+            />
+            <div style={segStyle}>
+              {MODE_OPTIONS.map((option) => {
+                const active = fulfillment === option.value
                 return (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-                    <AppstoreOutlined style={{ color: colors.primary, flexShrink: 0 }} />
-                    <span>Все артикулы</span>
-                  </div>
-                )
-              }
-              const photoUrl = selectedArticle?.photoTm ?? selectedArticle?.photoC246x328 ?? null
-              const title = selectedArticle?.title || String(props.value)
-              return (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-                  {photoUrl ? (
-                    <img
-                      src={photoUrl}
-                      alt=""
-                      style={{
-                        width: 22,
-                        height: 22,
-                        objectFit: 'cover',
-                        borderRadius: 4,
-                        flexShrink: 0,
-                      }}
-                    />
-                  ) : (
-                    <div
-                      style={{
-                        width: 22,
-                        height: 22,
-                        borderRadius: 4,
-                        flexShrink: 0,
-                        backgroundColor: colors.bgGray,
-                      }}
-                    />
-                  )}
-                  <span
+                  <button
+                    key={option.value}
+                    type="button"
+                    onClick={() => onFulfillmentChange(option.value)}
                     style={{
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
+                      padding: '4px 14px',
+                      borderRadius: 6,
+                      border: active ? '1px solid #C4B5FD' : '1px solid transparent',
+                      backgroundColor: active ? '#EDE9FE' : 'transparent',
+                      color: active ? '#3B1C8C' : '#5B6075',
+                      fontWeight: active ? 600 : 500,
+                      fontSize: 12,
+                      cursor: 'pointer',
                       whiteSpace: 'nowrap',
                     }}
                   >
-                    {props.value} · {title}
-                  </span>
-                </div>
-              )
-            }}
-          />
-          <Segmented
-            value={fulfillment}
-            onChange={(v) => onFulfillmentChange(v as DashboardFulfillment)}
-            options={[
-              { label: 'Все', value: 'ALL' },
-              { label: 'FBO', value: 'FBO' },
-              { label: 'FBS', value: 'FBS' },
-            ]}
-          />
-        </div>
-      </div>
+                    {option.label}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
 
-      {loading ? (
-        <div style={{ height: 220, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <Spin />
-        </div>
-      ) : error ? (
-        <div style={{ color: colors.error }}>{error}</div>
-      ) : !data || data.total === 0 ? (
-        <div style={{ color: colors.textMuted }}>Нет остатков по выбранным фильтрам</div>
-      ) : (
-        <>
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'minmax(180px, 220px) minmax(0, 1.8fr) minmax(180px, 0.55fr)',
-              gap: spacing.lg,
-              alignItems: 'stretch',
-            }}
-          >
-            <div style={{ height: 220, position: 'relative', alignSelf: 'center' }}>
-              {/* Подпись «всего» под графиком — иначе перекрывает tooltip */}
+          {sizeRows.length === 0 ? (
+            <div style={{ color: colors.textMuted, padding: spacing.md }}>Нет размеров</div>
+          ) : (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 16,
+                height: SIZE_BODY_HEIGHT,
+                minHeight: SIZE_BODY_HEIGHT,
+              }}
+            >
               <div
                 style={{
-                  position: 'absolute',
-                  inset: 0,
-                  zIndex: 1,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  pointerEvents: 'none',
+                  flex: 1,
+                  minWidth: 0,
+                  height: '100%',
+                  overflowX: 'auto',
+                  overflowY: 'hidden',
                 }}
               >
-                <div style={{ fontSize: 20, fontWeight: 700 }}>{data.total.toLocaleString('ru-RU')}</div>
-                <div style={{ fontSize: 11, color: colors.textMuted }}>всего</div>
-              </div>
-              <div style={{ position: 'relative', zIndex: 2, height: '100%' }}>
-                <ResponsiveContainer>
-                  <PieChart>
-                    <Pie
-                      data={donutData.length > 0 ? donutData : [{ name: 'empty', value: 1, color: colors.border }]}
-                      dataKey="value"
-                      nameKey="name"
-                      innerRadius={55}
-                      outerRadius={80}
-                      paddingAngle={2}
-                    >
-                      {(donutData.length > 0 ? donutData : [{ color: colors.border }]).map((entry, i) => (
-                        <Cell key={i} fill={entry.color} />
-                      ))}
-                    </Pie>
-                    {/* Справа сверху: у крупного FBO якорь иначе в центре и перекрывает «всего» */}
-                    <Tooltip
-                      position={{ x: 148, y: 8 }}
-                      allowEscapeViewBox={{ x: true, y: true }}
-                      wrapperStyle={{ zIndex: 20, outline: 'none', pointerEvents: 'none' }}
-                      contentStyle={{
-                        backgroundColor: colors.bgWhite,
-                        border: `1px solid ${colors.border}`,
-                        borderRadius: 8,
-                        boxShadow: shadows.sm,
-                        padding: '8px 10px',
-                      }}
-                      formatter={(v: number | string, name: string) => [
-                        Number(v).toLocaleString('ru-RU'),
-                        name,
-                      ]}
-                    />
-                  </PieChart>
-                </ResponsiveContainer>
-              </div>
-            </div>
-
-            <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-              <div style={{ display: 'flex', gap: spacing.lg, marginBottom: spacing.sm, flexWrap: 'wrap' }}>
-                <div>
-                  <div style={{ fontSize: 12, color: colors.textMuted }}>FBO</div>
-                  <div style={{ fontWeight: 700, color: FBO_COLOR }}>
-                    {data.fbo.toLocaleString('ru-RU')}
-                    <span style={{ fontWeight: 400, fontSize: 12, marginLeft: 6, color: colors.textSecondary }}>
-                      {Number(data.fboSharePercent).toLocaleString('ru-RU')}%
-                    </span>
-                  </div>
-                </div>
-                <div>
-                  <div style={{ fontSize: 12, color: colors.textMuted }}>FBS</div>
-                  <div style={{ fontWeight: 700, color: FBS_COLOR }}>
-                    {data.fbs.toLocaleString('ru-RU')}
-                    <span style={{ fontWeight: 400, fontSize: 12, marginLeft: 6, color: colors.textSecondary }}>
-                      {Number(data.fbsSharePercent).toLocaleString('ru-RU')}%
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              {sizeBars.length > 0 ? (
-                <div style={{ width: '100%', flex: 1, minHeight: 180 }}>
+                <div style={{ width: '100%', minWidth: chartMinWidth, height: '100%' }}>
                   <ResponsiveContainer>
-                    <BarChart data={sizeBars} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
-                      <XAxis dataKey="size" tick={{ fontSize: 11 }} />
-                      <YAxis tick={{ fontSize: 11 }} width={40} />
-                      <Tooltip />
-                      {(fulfillment === 'ALL' || fulfillment === 'FBO') && (
-                        <Bar dataKey="fbo" stackId="a" fill={FBO_COLOR} name="FBO" />
+                    <BarChart
+                      data={sizeRows}
+                      margin={{ top: 8, right: 8, left: 0, bottom: 4 }}
+                      barCategoryGap="28%"
+                    >
+                      <CartesianGrid vertical={false} stroke="#EEF0F5" />
+                      <XAxis
+                        dataKey="size"
+                        tick={{ fontSize: 12, fill: '#141625' }}
+                        axisLine={false}
+                        tickLine={false}
+                      />
+                      <YAxis
+                        tick={{ fontSize: 11, fill: '#5B6075' }}
+                        width={40}
+                        axisLine={false}
+                        tickLine={false}
+                        tickFormatter={(v: number) =>
+                          v >= 1000 ? `${Math.round(v / 1000)}K` : String(v)
+                        }
+                      />
+                      <Tooltip
+                        formatter={(value: number | string, name: string) => [
+                          `${Number(value).toLocaleString('ru-RU')} шт.`,
+                          name,
+                        ]}
+                        labelFormatter={(label) => `Размер ${label}`}
+                      />
+                      {showFbo && (
+                        <Bar
+                          dataKey="fbo"
+                          name="FBO"
+                          stackId="stock"
+                          fill={STOCK_FBO_COLOR}
+                          maxBarSize={BAR_MAX_WIDTH}
+                          radius={showFbs ? [0, 0, 0, 0] : [4, 4, 0, 0]}
+                          isAnimationActive={false}
+                        />
                       )}
-                      {(fulfillment === 'ALL' || fulfillment === 'FBS') && (
-                        <Bar dataKey="fbs" stackId="a" fill={FBS_COLOR} name="FBS" />
+                      {showFbs && (
+                        <Bar
+                          dataKey="fbs"
+                          name="FBS"
+                          stackId="stock"
+                          fill={STOCK_FBS_COLOR}
+                          maxBarSize={BAR_MAX_WIDTH}
+                          radius={[4, 4, 0, 0]}
+                          isAnimationActive={false}
+                        />
                       )}
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
-              ) : null}
-            </div>
-
-            <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-              <div style={{ ...typography.bodySmall, marginBottom: spacing.sm, fontWeight: 600 }}>
-                По размерам
               </div>
               <div
                 style={{
                   display: 'flex',
                   flexDirection: 'column',
-                  gap: 8,
-                  flex: 1,
-                  maxHeight: 220,
-                  overflowY: 'auto',
+                  gap: 10,
+                  flexShrink: 0,
+                  color: '#5B6075',
+                  fontSize: 12,
                 }}
               >
-                {(data.bySize ?? []).map((row) => (
-                  <div
-                    key={row.size}
-                    style={{
-                      display: 'grid',
-                      gridTemplateColumns: '56px 1fr 48px',
-                      gap: 8,
-                      alignItems: 'center',
-                    }}
-                  >
-                    <span style={{ fontSize: 13, color: colors.textSecondary }}>{row.size}</span>
-                    <div
+                {showFbo && (
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    <i
                       style={{
-                        height: 10,
-                        borderRadius: 6,
-                        backgroundColor: colors.bgGrayLight,
-                        overflow: 'hidden',
+                        width: 16,
+                        height: 9,
+                        borderRadius: 3,
+                        backgroundColor: STOCK_FBO_COLOR,
+                        display: 'inline-block',
                       }}
-                    >
-                      <div
-                        style={{
-                          width: `${Math.round((row.total / maxSizeTotal) * 100)}%`,
-                          height: '100%',
-                          background: `linear-gradient(90deg, ${FBO_COLOR} 0%, ${FBS_COLOR} 100%)`,
-                        }}
-                      />
-                    </div>
-                    <span style={{ fontSize: 13, fontWeight: 600, textAlign: 'right' }}>
-                      {row.total.toLocaleString('ru-RU')}
-                    </span>
-                  </div>
-                ))}
+                    />
+                    FBO
+                  </span>
+                )}
+                {showFbs && (
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    <i
+                      style={{
+                        width: 16,
+                        height: 9,
+                        borderRadius: 3,
+                        backgroundColor: STOCK_FBS_COLOR,
+                        display: 'inline-block',
+                      }}
+                    />
+                    FBS
+                  </span>
+                )}
               </div>
             </div>
-          </div>
+          )}
+        </section>
 
-          <div style={{ marginTop: spacing.md, fontSize: 12, color: colors.textMuted }}>
-            Обновлено:{' '}
-            {data.updatedAt ? dayjs(data.updatedAt).format('DD.MM.YYYY HH:mm') : '—'}
+        {/* 3. Список */}
+        <section style={CARD_STYLE}>
+          <div style={cardHeadStyle}>
+            <h3 style={{ ...cardTitleStyle, whiteSpace: 'normal' }}>
+              Распределение остатков по размерам
+            </h3>
           </div>
-        </>
+          <div
+            style={{
+              flex: 1,
+              minHeight: SIZE_BODY_HEIGHT,
+              maxHeight: SIZE_BODY_HEIGHT,
+              overflowY: 'auto',
+            }}
+          >
+            {sizeRows.length === 0 ? (
+              <div style={{ color: colors.textMuted, padding: 8 }}>Нет размеров</div>
+            ) : (
+              sizeRows.map((row, index) => (
+                <div
+                  key={row.size}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 10,
+                    padding: '5px 8px',
+                    borderRadius: 6,
+                    backgroundColor: index % 2 === 0 ? '#F7F7FB' : 'transparent',
+                    fontSize: 13,
+                    color: '#141625',
+                  }}
+                >
+                  <i
+                    style={{
+                      width: 10,
+                      height: 10,
+                      borderRadius: '50%',
+                      backgroundColor: sizeColor(row.size),
+                      display: 'inline-block',
+                      flexShrink: 0,
+                    }}
+                  />
+                  <span>{row.size}</span>
+                  <span style={{ marginLeft: 'auto', color: '#5B6075', whiteSpace: 'nowrap' }}>
+                    {row.total.toLocaleString('ru-RU')} шт.
+                  </span>
+                </div>
+              ))
+            )}
+          </div>
+        </section>
+      </div>
+
+      <div style={{ marginTop: 10, fontSize: 12, color: '#9CA0B3' }}>
+        Обновлено: {updatedAt ? dayjs(updatedAt).format('DD.MM.YYYY HH:mm') : '—'}
+      </div>
+
+      <style>{`
+        .dashboard-stocks-grid {
+          display: grid;
+          grid-template-columns: 1fr 1.6fr 1.2fr;
+          gap: 12px;
+          align-items: stretch;
+        }
+        @media (max-width: 1280px) {
+          .dashboard-stocks-grid {
+            grid-template-columns: 1fr;
+          }
+        }
+      `}</style>
+    </div>
+  )
+}
+
+const cardHeadStyle: CSSProperties = {
+  display: 'flex',
+  alignItems: 'center',
+  gap: 10,
+  flexWrap: 'wrap',
+  marginBottom: 12,
+}
+
+const cardTitleStyle: CSSProperties = {
+  margin: 0,
+  fontSize: 14,
+  fontWeight: 700,
+  color: '#141625',
+  whiteSpace: 'nowrap',
+}
+
+const segStyle: CSSProperties = {
+  display: 'inline-flex',
+  border: `1px solid ${colors.border}`,
+  borderRadius: 8,
+  padding: 2,
+  marginLeft: 'auto',
+  backgroundColor: '#FFFFFF',
+}
+
+function StockDonut({
+  fbo,
+  fbs,
+  total,
+}: {
+  fbo: number
+  fbs: number
+  total: number
+}) {
+  const circumference = 2 * Math.PI * DONUT_RADIUS
+  const safeTotal = total > 0 ? total : 1
+  const fboLen = total > 0 ? (circumference * fbo) / safeTotal - DONUT_GAP : 0
+  const fbsLen = total > 0 ? (circumference * fbs) / safeTotal - DONUT_GAP : 0
+  const cx = DONUT_SIZE / 2
+  const cy = DONUT_SIZE / 2
+
+  return (
+    <svg
+      width={DONUT_SIZE}
+      height={DONUT_SIZE}
+      viewBox={`0 0 ${DONUT_SIZE} ${DONUT_SIZE}`}
+      role="img"
+      aria-label={`FBO ${fbo}, FBS ${fbs}`}
+      style={{ flexShrink: 0 }}
+    >
+      <g transform={`rotate(-90 ${cx} ${cy})`}>
+        {total <= 0 ? (
+          <circle
+            cx={cx}
+            cy={cy}
+            r={DONUT_RADIUS}
+            fill="none"
+            stroke={colors.border}
+            strokeWidth={DONUT_STROKE}
+          />
+        ) : (
+          <>
+            <circle
+              cx={cx}
+              cy={cy}
+              r={DONUT_RADIUS}
+              fill="none"
+              stroke={STOCK_FBO_COLOR}
+              strokeWidth={DONUT_STROKE}
+              strokeDasharray={`${Math.max(fboLen, 0)} ${circumference}`}
+            />
+            <circle
+              cx={cx}
+              cy={cy}
+              r={DONUT_RADIUS}
+              fill="none"
+              stroke={STOCK_FBS_COLOR}
+              strokeWidth={DONUT_STROKE}
+              strokeDasharray={`${Math.max(fbsLen, 0)} ${circumference}`}
+              strokeDashoffset={-((circumference * fbo) / safeTotal)}
+            />
+          </>
+        )}
+      </g>
+      <text x={cx} y={cy + 2} textAnchor="middle" fontSize={28} fontWeight={700} fill="#141625">
+        {total.toLocaleString('ru-RU')}
+      </text>
+      <text x={cx} y={cy + 24} textAnchor="middle" fontSize={14} fontWeight={600} fill="#5B6075">
+        шт.
+      </text>
+    </svg>
+  )
+}
+
+function DonutLegendRow({
+  color,
+  label,
+  percent,
+  amount,
+}: {
+  color: string
+  label: string
+  percent: number
+  amount: number
+}) {
+  return (
+    <div>
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 8,
+          fontWeight: 600,
+          fontSize: 14,
+          color: '#141625',
+        }}
+      >
+        <i
+          style={{
+            width: 10,
+            height: 10,
+            borderRadius: '50%',
+            backgroundColor: color,
+            display: 'inline-block',
+          }}
+        />
+        {label}{' '}
+        <em style={{ fontStyle: 'normal', color: '#5B6075', fontWeight: 500 }}>
+          {percent.toFixed(1)}%
+        </em>
+      </div>
+      <div style={{ color: '#5B6075', margin: '3px 0 0 18px', whiteSpace: 'nowrap' }}>
+        {amount.toLocaleString('ru-RU')} шт.
+      </div>
+    </div>
+  )
+}
+
+function renderArticleOption(dataOpt: ArticleSelectOption) {
+  if (dataOpt.isAll) {
+    return (
+      <div style={{ display: 'flex', alignItems: 'center', padding: '4px 0' }}>
+        <div
+          style={{
+            width: 40,
+            height: 40,
+            borderRadius: 4,
+            marginRight: 12,
+            backgroundColor: '#EDE9FE',
+            color: STOCK_FBO_COLOR,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            flexShrink: 0,
+            fontSize: 18,
+          }}
+        >
+          <AppstoreOutlined />
+        </div>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ fontSize: 12, color: colors.textSecondary }}>Все</div>
+          <div style={{ fontSize: 14, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            Все артикулы
+          </div>
+        </div>
+      </div>
+    )
+  }
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', padding: '4px 0' }}>
+      {dataOpt.photoUrl ? (
+        <img
+          src={dataOpt.photoUrl}
+          alt=""
+          style={{
+            width: 40,
+            height: 40,
+            objectFit: 'cover',
+            borderRadius: 4,
+            marginRight: 12,
+            flexShrink: 0,
+          }}
+        />
+      ) : (
+        <div
+          style={{
+            width: 40,
+            height: 40,
+            borderRadius: 4,
+            marginRight: 12,
+            flexShrink: 0,
+            backgroundColor: colors.bgGray,
+          }}
+        />
       )}
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ fontSize: 12, color: colors.textSecondary }}>{dataOpt.value}</div>
+        <div
+          style={{
+            fontSize: 14,
+            whiteSpace: 'nowrap',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+          }}
+          title={dataOpt.title}
+        >
+          {dataOpt.title || '—'}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function renderArticleLabel(
+  value: string | number | null | undefined,
+  selectedArticle: ArticleSummary | null
+) {
+  if (value === 'all' || value == null) {
+    return (
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+        <AppstoreOutlined style={{ color: STOCK_FBO_COLOR, flexShrink: 0 }} />
+        <span>Все артикулы</span>
+      </div>
+    )
+  }
+  const photoUrl = selectedArticle?.photoTm ?? selectedArticle?.photoC246x328 ?? null
+  const title = selectedArticle?.title || String(value)
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+      {photoUrl ? (
+        <img
+          src={photoUrl}
+          alt=""
+          style={{
+            width: 22,
+            height: 22,
+            objectFit: 'cover',
+            borderRadius: 4,
+            flexShrink: 0,
+          }}
+        />
+      ) : (
+        <div
+          style={{
+            width: 22,
+            height: 22,
+            borderRadius: 4,
+            flexShrink: 0,
+            backgroundColor: colors.bgGray,
+          }}
+        />
+      )}
+      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+        {value} · {title}
+      </span>
     </div>
   )
 }

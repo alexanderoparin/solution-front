@@ -6,7 +6,11 @@ import 'dayjs/locale/ru'
 import { useQuery } from '@tanstack/react-query'
 import { analyticsApi } from '../api/analytics'
 import { cabinetsApi } from '../api/cabinets'
-import { generateDefaultPeriods, validatePeriods } from '../utils/periodGenerator'
+import {
+  generateDefaultPeriods,
+  sortAndRenumberPeriods,
+  validatePeriods,
+} from '../utils/periodGenerator'
 import {
   analyticsSharedKeys,
   excludedNmIdsStorageKey,
@@ -108,7 +112,7 @@ export default function AnalyticsDashboards() {
       try {
         const parsed = JSON.parse(saved) as Period[]
         if (validatePeriods(parsed) && parsed.length <= MAX_DASHBOARD_PERIODS) {
-          return parsed.slice(0, MAX_DASHBOARD_PERIODS)
+          return sortAndRenumberPeriods(parsed.slice(0, MAX_DASHBOARD_PERIODS))
         }
       } catch {
         /* ignore */
@@ -358,15 +362,27 @@ export default function AnalyticsDashboards() {
     enabled: queriesEnabled,
   })
 
-  const stocksQuery = useQuery({
-    queryKey: ['dashboard-stocks', commonFilter, stockNmId, fulfillment],
+  /** Общие остатки кабинета — кольцо FBO/FBS и «Обновлено» не зависят от выбранного артикула. */
+  const stocksOverviewQuery = useQuery({
+    queryKey: ['dashboard-stocks-overview', commonFilter],
+    queryFn: () =>
+      analyticsApi.getDashboardStocks({
+        ...commonFilter,
+        fulfillment: 'ALL',
+      }),
+    enabled: queriesEnabled,
+  })
+
+  /** Остатки по размерам для выбранного артикула (при «Все» берём overview). */
+  const stocksBySizeQuery = useQuery({
+    queryKey: ['dashboard-stocks-by-size', commonFilter, stockNmId],
     queryFn: () =>
       analyticsApi.getDashboardStocks({
         ...commonFilter,
         nmId: stockNmId ?? undefined,
-        fulfillment,
+        fulfillment: 'ALL',
       }),
-    enabled: queriesEnabled,
+    enabled: queriesEnabled && stockNmId != null,
   })
 
   const handlePeriodChange = (periodId: number, dates: [Dayjs, Dayjs]) => {
@@ -374,10 +390,12 @@ export default function AnalyticsDashboards() {
     let dateTo = dates[1]
     if (dateFrom.isAfter(dateTo)) dateFrom = dateTo
     setPeriods((prev) =>
-      prev.map((p) =>
-        p.id === periodId
-          ? { ...p, dateFrom: dateFrom.format('YYYY-MM-DD'), dateTo: dateTo.format('YYYY-MM-DD') }
-          : p
+      sortAndRenumberPeriods(
+        prev.map((p) =>
+          p.id === periodId
+            ? { ...p, dateFrom: dateFrom.format('YYYY-MM-DD'), dateTo: dateTo.format('YYYY-MM-DD') }
+            : p
+        )
       )
     )
   }
@@ -390,25 +408,22 @@ export default function AnalyticsDashboards() {
     )
     const end = earliest.subtract(1, 'day')
     const start = end.subtract(2, 'day')
-    const next = [
-      ...periods,
-      {
-        id: periods.length + 1,
-        name: `период №${periods.length + 1}`,
-        dateFrom: start.format('YYYY-MM-DD'),
-        dateTo: end.format('YYYY-MM-DD'),
-      },
-    ].map((p, index) => ({ ...p, id: index + 1, name: `период №${index + 1}` }))
-    setPeriods(next)
+    setPeriods(
+      sortAndRenumberPeriods([
+        ...periods,
+        {
+          id: 0,
+          name: '',
+          dateFrom: start.format('YYYY-MM-DD'),
+          dateTo: end.format('YYYY-MM-DD'),
+        },
+      ])
+    )
   }
 
   const handleRemovePeriod = (periodId: number) => {
     if (periods.length <= 1) return
-    setPeriods(
-      periods
-        .filter((p) => p.id !== periodId)
-        .map((p, index) => ({ ...p, id: index + 1, name: `период №${index + 1}` }))
-    )
+    setPeriods(sortAndRenumberPeriods(periods.filter((p) => p.id !== periodId)))
   }
 
   const selectedCount = originalArticles.filter((a) => !excludedNmIds.has(a.nmId)).length
@@ -627,9 +642,21 @@ export default function AnalyticsDashboards() {
 
             <section style={{ marginBottom: spacing.xl }}>
               <DashboardStocksBlock
-                data={stocksQuery.data}
-                loading={stocksQuery.isLoading || articleCatalogLoading}
-                error={stocksQuery.isError ? 'Не удалось загрузить остатки' : null}
+                overview={stocksOverviewQuery.data}
+                sizeData={
+                  stockNmId != null ? stocksBySizeQuery.data : stocksOverviewQuery.data
+                }
+                loading={
+                  stocksOverviewQuery.isLoading ||
+                  (stockNmId != null && stocksBySizeQuery.isLoading) ||
+                  articleCatalogLoading
+                }
+                error={
+                  stocksOverviewQuery.isError ||
+                  (stockNmId != null && stocksBySizeQuery.isError)
+                    ? 'Не удалось загрузить остатки'
+                    : null
+                }
                 nmId={stockNmId}
                 fulfillment={fulfillment}
                 onNmIdChange={setStockNmId}
@@ -638,9 +665,6 @@ export default function AnalyticsDashboards() {
             </section>
 
             <section style={{ marginBottom: spacing.xl }}>
-              <h2 style={{ fontSize: 18, fontWeight: 600, marginBottom: spacing.md, color: colors.textPrimary }}>
-                Рейтинги товаров
-              </h2>
               <DashboardRankingsBlock
                 data={rankingsQuery.data}
                 loading={rankingsQuery.isLoading || articleCatalogLoading}
