@@ -456,10 +456,18 @@ export default function BidderCampaigns() {
             disabled={actionsDisabled}
             title={isOzonCabinet
               ? (scheduleOn ? 'Остановить кампанию' : 'Запустить кампанию')
-              : (scheduleOn ? 'Выключить расписание' : 'Включить расписание')}
+              : (scheduleOn
+                ? 'Выключить расписание'
+                : (c.hasScheduleSlots === false
+                  ? 'Нужен минимум 1 слот'
+                  : 'Включить расписание'))}
             onChange={(checked) =>
               guardAction(() => {
                 if (checked) {
+                  if (!isOzonCabinet && c.hasScheduleSlots === false) {
+                    message.warning('Нужен минимум 1 слот расписания')
+                    return
+                  }
                   startMutation.mutate(c.id)
                 } else {
                   pauseMutation.mutate(c.id)

@@ -230,6 +230,8 @@ export interface Campaign {
   orders?: number | null
   /** Статус автоматики биддера. */
   bidderStatus?: BidderStatus | string | null
+  /** Есть ли хотя бы один слот расписания (WB). */
+  hasScheduleSlots?: boolean | null
 }
 
 /** Постраничный список РК с серверной сортировкой и фильтрами. */

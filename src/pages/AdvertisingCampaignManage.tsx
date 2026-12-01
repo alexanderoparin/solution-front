@@ -359,6 +359,8 @@ export default function AdvertisingCampaignManage() {
   const [slotModalOpen, setSlotModalOpen] = useState(false)
   const [slotModalTitle, setSlotModalTitle] = useState('Новый слот')
   const [editingSlotId, setEditingSlotId] = useState<number | null>(null)
+  /** После сохранения нового слота сразу включить расписание (сценарий тумблера без слотов). */
+  const [enableScheduleAfterSlotCreate, setEnableScheduleAfterSlotCreate] = useState(false)
   const [slotDraft, setSlotDraft] = useState<SlotModalDraft>({
     dayOfWeek: 1,
     startTime: '09:00',
@@ -438,13 +440,43 @@ export default function AdvertisingCampaignManage() {
     setManualTopUpOpen(true)
   }, [topUpAmount, topUpMin, sourceType, usePromoCashback, balanceSources?.sources])
 
+  const startMutation = useMutation({
+    mutationFn: () => campaignManageApi.start(advertId, requestSellerId ?? undefined, requestCabinetId ?? undefined),
+    onSuccess: (r) => {
+      message.success(r.message ?? (r.enqueued ? 'Запуск поставлен в очередь' : 'Запуск выполнен'))
+      invalidate()
+    },
+    onError: (e) => message.error(formatControlError(e)),
+  })
+
+  const pauseMutation = useMutation({
+    mutationFn: () => campaignManageApi.pause(advertId, requestSellerId ?? undefined, requestCabinetId ?? undefined),
+    onSuccess: (r) => {
+      message.success(r.message ?? (r.enqueued ? 'Пауза поставлена в очередь' : 'Пауза выполнена'))
+      invalidate()
+    },
+    onError: (e) => message.error(formatControlError(e)),
+  })
+
   const createSlotsMutation = useMutation({
-    mutationFn: (body: CampaignScheduleSlotRequest) =>
-      campaignManageApi.createSlots(advertId, body, requestSellerId ?? undefined, requestCabinetId ?? undefined),
-    onSuccess: () => {
+    mutationFn: ({
+      body,
+    }: {
+      body: CampaignScheduleSlotRequest
+      enableScheduleAfter?: boolean
+    }) => campaignManageApi.createSlots(advertId, body, requestSellerId ?? undefined, requestCabinetId ?? undefined),
+    onSuccess: async (_data, variables) => {
       message.success('Слот добавлен')
       setSlotModalOpen(false)
+      setEnableScheduleAfterSlotCreate(false)
       invalidate()
+      if (variables.enableScheduleAfter) {
+        try {
+          await startMutation.mutateAsync()
+        } catch {
+          // ошибка уже показана в onError startMutation
+        }
+      }
     },
     onError: (e) => message.error(formatControlError(e)),
   })
@@ -492,24 +524,6 @@ export default function AdvertisingCampaignManage() {
     [deleteSlotMutation],
   )
 
-  const startMutation = useMutation({
-    mutationFn: () => campaignManageApi.start(advertId, requestSellerId ?? undefined, requestCabinetId ?? undefined),
-    onSuccess: (r) => {
-      message.success(r.message ?? (r.enqueued ? 'Запуск поставлен в очередь' : 'Запуск выполнен'))
-      invalidate()
-    },
-    onError: (e) => message.error(formatControlError(e)),
-  })
-
-  const pauseMutation = useMutation({
-    mutationFn: () => campaignManageApi.pause(advertId, requestSellerId ?? undefined, requestCabinetId ?? undefined),
-    onSuccess: (r) => {
-      message.success(r.message ?? (r.enqueued ? 'Пауза поставлена в очередь' : 'Пауза выполнена'))
-      invalidate()
-    },
-    onError: (e) => message.error(formatControlError(e)),
-  })
-
   const { hasCampaignManageAccess } = useCampaignManagePaywall(
     requestSellerId ?? selectedSellerId,
     requestCabinetId ?? selectedCabinetId ?? undefined,
@@ -521,6 +535,7 @@ export default function AdvertisingCampaignManage() {
   const autoBudgetToggleDisabled = controlBlocked || subscriptionBlocked
 
   const openCreateFromRange = useCallback((range: SlotCreateRange) => {
+    setEnableScheduleAfterSlotCreate(false)
     setEditingSlotId(null)
     setSlotModalTitle('Новый слот')
     setSlotDraft({
@@ -534,7 +549,24 @@ export default function AdvertisingCampaignManage() {
     setSlotModalOpen(true)
   }, [])
 
+  /** Дефолтный слот при включении расписания без слотов: пн 08:00–16:00. */
+  const openDefaultSlotForScheduleEnable = useCallback(() => {
+    setEnableScheduleAfterSlotCreate(true)
+    setEditingSlotId(null)
+    setSlotModalTitle('Новый слот')
+    setSlotDraft({
+      dayOfWeek: 1,
+      startTime: '08:00',
+      endTime: '16:00',
+      budgetRub: 1000,
+      repeat: false,
+      repeatMode: 'DAILY',
+    })
+    setSlotModalOpen(true)
+  }, [])
+
   const openEditSlot = useCallback((slot: CampaignScheduleSlot) => {
+    setEnableScheduleAfterSlotCreate(false)
     setEditingSlotId(slot.id)
     setSlotModalTitle('Редактирование слота')
     setSlotDraft({
@@ -593,12 +625,15 @@ export default function AdvertisingCampaignManage() {
       return
     }
     createSlotsMutation.mutate({
-      dayOfWeek: draft.dayOfWeek,
-      startTime: draft.startTime,
-      endTime: draft.endTime,
-      budgetRub: draft.budgetRub,
-      repeat: draft.repeat,
-      repeatMode: draft.repeatMode,
+      body: {
+        dayOfWeek: draft.dayOfWeek,
+        startTime: draft.startTime,
+        endTime: draft.endTime,
+        budgetRub: draft.budgetRub,
+        repeat: draft.repeat,
+        repeatMode: draft.repeatMode,
+      },
+      enableScheduleAfter: enableScheduleAfterSlotCreate,
     })
   }
 
@@ -616,14 +651,11 @@ export default function AdvertisingCampaignManage() {
 
   const statusBg = bidderStatusColor(manage?.bidderStatus)
   const statusText = `${bidderStatusIcon(manage?.bidderStatus)}${bidderStatusLabel(manage?.bidderStatus)}`
-  const scheduleTogglePending = startMutation.isPending || pauseMutation.isPending
+  const scheduleTogglePending =
+    startMutation.isPending || pauseMutation.isPending || createSlotsMutation.isPending
   const hasScheduleSlots = (manage?.slots?.length ?? 0) > 0
   const scheduleEnabled = manage?.scheduleEnabled ?? false
-  const scheduleToggleDisabled =
-    controlBlocked ||
-    subscriptionBlocked ||
-    scheduleTogglePending ||
-    (!scheduleEnabled && !hasScheduleSlots)
+  const scheduleToggleDisabled = controlBlocked || subscriptionBlocked || scheduleTogglePending
 
   const historyColumns = [
     {
@@ -940,12 +972,12 @@ export default function AdvertisingCampaignManage() {
                     loading={scheduleTogglePending}
                     title={
                       !scheduleEnabled && !hasScheduleSlots
-                        ? 'Сначала добавьте хотя бы один слот'
+                        ? 'Нужен минимум 1 слот — предложим пн 08:00–16:00'
                         : undefined
                     }
                     onChange={(checked) => {
                       if (checked && !hasScheduleSlots) {
-                        message.warning('Сначала добавьте хотя бы один слот расписания')
+                        openDefaultSlotForScheduleEnable()
                         return
                       }
                       if (checked) {
@@ -1030,9 +1062,12 @@ export default function AdvertisingCampaignManage() {
         title={slotModalTitle}
         initial={slotDraft}
         currency={cabinetCurrency}
-        onCancel={() => setSlotModalOpen(false)}
+        onCancel={() => {
+          setSlotModalOpen(false)
+          setEnableScheduleAfterSlotCreate(false)
+        }}
         onSave={saveSlotDraft}
-        saving={createSlotsMutation.isPending || updateSlotMutation.isPending}
+        saving={createSlotsMutation.isPending || updateSlotMutation.isPending || startMutation.isPending}
       />
 
       <Modal
