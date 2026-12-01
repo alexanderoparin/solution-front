@@ -617,6 +617,13 @@ export default function AdvertisingCampaignManage() {
   const statusBg = bidderStatusColor(manage?.bidderStatus)
   const statusText = `${bidderStatusIcon(manage?.bidderStatus)}${bidderStatusLabel(manage?.bidderStatus)}`
   const scheduleTogglePending = startMutation.isPending || pauseMutation.isPending
+  const hasScheduleSlots = (manage?.slots?.length ?? 0) > 0
+  const scheduleEnabled = manage?.scheduleEnabled ?? false
+  const scheduleToggleDisabled =
+    controlBlocked ||
+    subscriptionBlocked ||
+    scheduleTogglePending ||
+    (!scheduleEnabled && !hasScheduleSlots)
 
   const historyColumns = [
     {
@@ -928,10 +935,19 @@ export default function AdvertisingCampaignManage() {
                   <h2 style={{ ...typography.h2, fontSize: 16, margin: 0 }}>Расписание</h2>
                   <Switch
                     data-tour-id={ONBOARDING_TARGETS.CAMPAIGN_MANAGE_SCHEDULE_TOGGLE}
-                    checked={manage.scheduleEnabled ?? false}
-                    disabled={controlBlocked || subscriptionBlocked || scheduleTogglePending}
+                    checked={scheduleEnabled}
+                    disabled={scheduleToggleDisabled}
                     loading={scheduleTogglePending}
+                    title={
+                      !scheduleEnabled && !hasScheduleSlots
+                        ? 'Сначала добавьте хотя бы один слот'
+                        : undefined
+                    }
                     onChange={(checked) => {
+                      if (checked && !hasScheduleSlots) {
+                        message.warning('Сначала добавьте хотя бы один слот расписания')
+                        return
+                      }
                       if (checked) {
                         startMutation.mutate()
                       } else {
@@ -940,7 +956,7 @@ export default function AdvertisingCampaignManage() {
                     }}
                   />
                   <span style={{ fontSize: 13, color: colors.textSecondary }}>
-                    {(manage.scheduleEnabled ?? false) ? 'Вкл' : 'Выкл'}
+                    {scheduleEnabled ? 'Вкл' : 'Выкл'}
                   </span>
                 </Space>
               </div>
