@@ -980,8 +980,17 @@ export default function AdvertisingCampaignManage() {
                   description={controlCapabilities.message}
                 />
               )}
-              <div className="campaign-manage-schedule-head" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12, marginBottom: 12 }}>
-                <Space align="center" size={12} wrap>
+              <div
+                className="campaign-manage-schedule-head"
+                style={{
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
+                  gap: 16,
+                  marginBottom: 12,
+                }}
+              >
+                <Space align="center" size={10}>
                   <h2 style={{ ...typography.h2, fontSize: 16, margin: 0 }}>Расписание</h2>
                   <Switch
                     data-tour-id={ONBOARDING_TARGETS.CAMPAIGN_MANAGE_SCHEDULE_TOGGLE}
@@ -1005,27 +1014,36 @@ export default function AdvertisingCampaignManage() {
                       }
                     }}
                   />
-                  <span style={{ fontSize: 13, color: colors.textSecondary }}>
+                  <span style={{ fontSize: 13, color: colors.textSecondary, minWidth: 28 }}>
                     {scheduleEnabled ? 'Вкл' : 'Выкл'}
                   </span>
-                  <Tooltip
-                    title={
-                      pauseOutsideSlot
-                        ? 'Вне активного слота биддер ставит РК на паузу. Выключите, если запускаете РК из кабинета WB вне слотов.'
-                        : 'Вне слота биддер не стопает РК. Автозапуск в слоте и контроль бюджета/лимита слота сохраняются.'
-                    }
-                  >
-                    <Space align="center" size={8}>
-                      <span style={{ fontSize: 13, color: colors.textSecondary }}>Пауза вне слота</span>
-                      <Switch
-                        checked={pauseOutsideSlot}
-                        disabled={pauseOutsideSlotDisabled}
-                        loading={pauseOutsideSlotMutation.isPending}
-                        onChange={(checked) => pauseOutsideSlotMutation.mutate(checked)}
-                      />
-                    </Space>
-                  </Tooltip>
                 </Space>
+                <span
+                  aria-hidden
+                  style={{
+                    width: 1,
+                    height: 18,
+                    backgroundColor: colors.border,
+                    flexShrink: 0,
+                  }}
+                />
+                <Tooltip
+                  title={
+                    pauseOutsideSlot
+                      ? 'Вне активного слота биддер ставит РК на паузу. Выключите, если запускаете РК из кабинета WB вне слотов.'
+                      : 'Вне слота биддер не стопает РК. Автозапуск в слоте и контроль бюджета/лимита слота сохраняются.'
+                  }
+                >
+                  <Space align="center" size={10}>
+                    <span style={{ fontSize: 13, color: colors.textSecondary }}>Пауза вне слота</span>
+                    <Switch
+                      checked={pauseOutsideSlot}
+                      disabled={pauseOutsideSlotDisabled}
+                      loading={pauseOutsideSlotMutation.isPending}
+                      onChange={(checked) => pauseOutsideSlotMutation.mutate(checked)}
+                    />
+                  </Space>
+                </Tooltip>
               </div>
               <div className="campaign-manage-calendar-wrap">
               <CampaignWeekCalendar
