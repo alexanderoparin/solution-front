@@ -402,12 +402,13 @@ export default function AnalyticsDashboards() {
 
   const handleAddPeriod = () => {
     if (periods.length >= MAX_DASHBOARD_PERIODS) return
-    const earliest = periods.reduce(
-      (min, p) => (dayjs(p.dateFrom).isBefore(min) ? dayjs(p.dateFrom) : min),
-      dayjs(periods[0].dateFrom)
+    // Новый период — самый свежий (после последнего), после нумерации станет Период N (не 1).
+    const latest = periods.reduce(
+      (max, p) => (dayjs(p.dateTo).isAfter(max) ? dayjs(p.dateTo) : max),
+      dayjs(periods[0].dateTo)
     )
-    const end = earliest.subtract(1, 'day')
-    const start = end.subtract(2, 'day')
+    const start = latest.add(1, 'day')
+    const end = start.add(2, 'day')
     setPeriods(
       sortAndRenumberPeriods([
         ...periods,

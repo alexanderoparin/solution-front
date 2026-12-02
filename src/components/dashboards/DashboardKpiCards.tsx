@@ -85,19 +85,19 @@ export default function DashboardKpiCards({
           Нет данных для выбранных фильтров
         </div>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <div className="dashboard-kpi-row dashboard-kpi-row-5">
-            {KPI_PRIMARY.map((def) => (
-              <KpiCard
-                key={def.key}
-                def={def}
-                periods={sortedPeriods}
-                aggregatedMetrics={aggregatedMetrics}
-                moneySuffix={moneySuffix}
-              />
-            ))}
-          </div>
-          {expanded && (
+        expanded ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div className="dashboard-kpi-row dashboard-kpi-row-5">
+              {KPI_PRIMARY.map((def) => (
+                <KpiCard
+                  key={def.key}
+                  def={def}
+                  periods={sortedPeriods}
+                  aggregatedMetrics={aggregatedMetrics}
+                  moneySuffix={moneySuffix}
+                />
+              ))}
+            </div>
             <div className="dashboard-kpi-row dashboard-kpi-row-6">
               {KPI_SECONDARY.map((def) => (
                 <KpiCard
@@ -109,8 +109,8 @@ export default function DashboardKpiCards({
                 />
               ))}
             </div>
-          )}
-        </div>
+          </div>
+        ) : null
       )}
 
       <style>{`
@@ -184,10 +184,10 @@ function KpiCard({
   const tone = KPI_ICON_TONES[def.iconTone]
   const label = def.isMoney ? `${def.label}, ${moneySuffix}` : def.label
   /**
-   * Текущий = последний период, база сравнения = предпоследний.
-   * Подпись «к периоду N» — номер базы (при 5 периодах — к периоду 4).
+   * Значение и дельта — по последнему периоду (vs предпоследний).
+   * Подпись всегда «к периоду N», где N — последний (при 5 периодах — к периоду 5).
    */
-  const comparePeriodLabel = prev ? `к периоду\u00A0${prev.id}` : null
+  const lastPeriodLabel = prev ? `к периоду\u00A0${last.id}` : null
   const changeArrow = change == null ? '' : change >= 0 ? '↑ ' : '↓ '
 
   return (
@@ -296,12 +296,12 @@ function KpiCard({
               textOverflow: 'ellipsis',
             }}
           >
-            {change != null && comparePeriodLabel ? (
+            {change != null && lastPeriodLabel ? (
               <>
                 <span style={{ color: changeColor, fontWeight: 700 }}>
                   {changeArrow}{formatChangePercent(change)}
                 </span>
-                <span style={{ color: colors.textMuted }}> {comparePeriodLabel}</span>
+                <span style={{ color: colors.textMuted }}> {lastPeriodLabel}</span>
               </>
             ) : (
               <span style={{ color: colors.textMuted }}>—</span>

@@ -157,6 +157,22 @@ export const campaignManageApi = {
     return response.data
   },
 
+  /**
+   * Включает или выключает паузу РК вне активного слота расписания.
+   */
+  setPauseOutsideSlot: async (
+    advertId: number,
+    enabled: boolean,
+    sellerId?: number,
+    cabinetId?: number,
+  ): Promise<{ pauseOutsideSlot: boolean }> => {
+    const response = await apiClient.put<{ pauseOutsideSlot: boolean }>(
+      `/advertising/campaigns/${advertId}/manage/pause-outside-slot${buildParams(sellerId, cabinetId)}`,
+      { enabled },
+    )
+    return response.data
+  },
+
   manualTopUp: async (
     advertId: number,
     body: CampaignManualTopUpRequest,

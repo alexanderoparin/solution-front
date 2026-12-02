@@ -1,6 +1,6 @@
 import { useState, useMemo, useCallback, useEffect } from 'react'
 import { useParams, Link } from 'react-router-dom'
-import { Spin, Checkbox, InputNumber, Select, Button, message, Table, Alert, Modal, Switch, Space } from 'antd'
+import { Spin, Checkbox, InputNumber, Select, Button, message, Table, Alert, Modal, Switch, Space, Tooltip } from 'antd'
 import { EditOutlined, PlusOutlined, ReloadOutlined, SaveOutlined } from '@ant-design/icons'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { campaignManageApi, type CampaignAutoBudgetRequest, type CampaignScheduleSlotRequest } from '../api/campaignManage'
@@ -405,6 +405,21 @@ export default function AdvertisingCampaignManage() {
     },
   })
 
+  const pauseOutsideSlotMutation = useMutation({
+    mutationFn: (enabled: boolean) =>
+      campaignManageApi.setPauseOutsideSlot(
+        advertId,
+        enabled,
+        requestSellerId ?? undefined,
+        requestCabinetId ?? undefined,
+      ),
+    onSuccess: (_data, enabled) => {
+      message.success(enabled ? 'Пауза вне слота включена' : 'Пауза вне слота выключена')
+      invalidate()
+    },
+    onError: (e) => message.error(formatControlError(e)),
+  })
+
   const cancelAutoBudgetEdit = useCallback(() => {
     if (manage?.autoBudget) {
       const a = manage.autoBudget
@@ -655,7 +670,10 @@ export default function AdvertisingCampaignManage() {
     startMutation.isPending || pauseMutation.isPending || createSlotsMutation.isPending
   const hasScheduleSlots = (manage?.slots?.length ?? 0) > 0
   const scheduleEnabled = manage?.scheduleEnabled ?? false
+  const pauseOutsideSlot = manage?.pauseOutsideSlot ?? true
   const scheduleToggleDisabled = controlBlocked || subscriptionBlocked || scheduleTogglePending
+  const pauseOutsideSlotDisabled =
+    controlBlocked || subscriptionBlocked || !scheduleEnabled || pauseOutsideSlotMutation.isPending
 
   const historyColumns = [
     {
@@ -963,7 +981,7 @@ export default function AdvertisingCampaignManage() {
                 />
               )}
               <div className="campaign-manage-schedule-head" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12, marginBottom: 12 }}>
-                <Space align="center" size={12}>
+                <Space align="center" size={12} wrap>
                   <h2 style={{ ...typography.h2, fontSize: 16, margin: 0 }}>Расписание</h2>
                   <Switch
                     data-tour-id={ONBOARDING_TARGETS.CAMPAIGN_MANAGE_SCHEDULE_TOGGLE}
@@ -990,6 +1008,23 @@ export default function AdvertisingCampaignManage() {
                   <span style={{ fontSize: 13, color: colors.textSecondary }}>
                     {scheduleEnabled ? 'Вкл' : 'Выкл'}
                   </span>
+                  <Tooltip
+                    title={
+                      pauseOutsideSlot
+                        ? 'Вне активного слота биддер ставит РК на паузу. Выключите, если запускаете РК из кабинета WB вне слотов.'
+                        : 'Вне слота биддер не стопает РК. Автозапуск в слоте и контроль бюджета/лимита слота сохраняются.'
+                    }
+                  >
+                    <Space align="center" size={8}>
+                      <span style={{ fontSize: 13, color: colors.textSecondary }}>Пауза вне слота</span>
+                      <Switch
+                        checked={pauseOutsideSlot}
+                        disabled={pauseOutsideSlotDisabled}
+                        loading={pauseOutsideSlotMutation.isPending}
+                        onChange={(checked) => pauseOutsideSlotMutation.mutate(checked)}
+                      />
+                    </Space>
+                  </Tooltip>
                 </Space>
               </div>
               <div className="campaign-manage-calendar-wrap">

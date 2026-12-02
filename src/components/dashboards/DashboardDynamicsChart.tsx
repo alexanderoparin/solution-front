@@ -201,7 +201,6 @@ export default function DashboardDynamicsChart({
                 }}
               >
                 {option.label}
-                {active ? ' ▾' : ''}
               </button>
             )
           })}
@@ -281,7 +280,7 @@ export default function DashboardDynamicsChart({
               />
               <YAxis
                 tick={{ fontSize: 11, fill: '#5B6075' }}
-                width={48}
+                width={56}
                 domain={[0, yMax]}
                 allowDataOverflow={false}
                 allowDecimals={false}

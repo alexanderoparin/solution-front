@@ -456,6 +456,11 @@ export interface CampaignManageData {
   bidderStatus: BidderStatus | string | null
   /** Автозапуск по слотам на календаре включён. */
   scheduleEnabled: boolean
+  /**
+   * Вне слота биддер ставит РК на паузу (по умолчанию true).
+   * false — вне окна расписания не стопает (ручной запуск из WB сохраняется).
+   */
+  pauseOutsideSlot: boolean
   autoBudget: CampaignAutoBudgetSettings
   slots: CampaignScheduleSlot[]
 }
