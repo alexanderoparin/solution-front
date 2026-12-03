@@ -13,29 +13,34 @@ import {
 import dayjs from 'dayjs'
 import type { DashboardDailyMetric, DashboardDailyPoint, Period } from '../../types/analytics'
 import { colors, borderRadius, shadows, spacing } from '../../styles/analytics'
-import { DAILY_METRIC_OPTIONS, periodColorById } from './dashboardConstants'
+import {
+  DAILY_METRIC_OPTIONS,
+  dailyMetricAxisScale,
+  dailyMetricColor,
+  dailyMetricLabel,
+} from './dashboardConstants'
+
+export interface DashboardDynamicsSeries {
+  metric: DashboardDailyMetric
+  points: DashboardDailyPoint[] | undefined
+}
 
 interface DashboardDynamicsChartProps {
   periods: Period[]
-  points: DashboardDailyPoint[] | undefined
-  metric: DashboardDailyMetric
-  onMetricChange: (metric: DashboardDailyMetric) => void
+  /** Данные по каждой выбранной метрике (отдельный запрос на бэк). */
+  series: DashboardDynamicsSeries[]
+  selectedMetrics: DashboardDailyMetric[]
+  onMetricsChange: (metrics: DashboardDailyMetric[]) => void
   loading: boolean
   error: string | null
+  /** Суффикс валюты для денежных метрик в тултипе. */
+  moneySuffix?: string
 }
 
 type ChartRow = {
   date: string
-  value: number
   periodId: number | null
-  /** Сегменты по периодам: значение или null (для цветных Area). */
-  [key: `seg_${number}`]: number | null | string
-}
-
-/** Цвет периода как на плашках/KPI. */
-function colorForPeriod(period: Period): string {
-  return periodColorById(period.id ?? 1)
-}
+} & Record<string, number | string | null>
 
 /**
  * Период дня: при пересечении берём самый поздний (свежий) по dateFrom.
@@ -52,29 +57,64 @@ function findPeriodForDate(date: string, periods: Period[]): Period | null {
   return found
 }
 
+/** Абсолютное значение в тултипе с единицей измерения. */
+function formatTooltipValue(
+  metric: DashboardDailyMetric,
+  value: number,
+  moneySuffix: string,
+): string {
+  const scale = dailyMetricAxisScale(metric)
+  if (scale === 'money') {
+    return `${value.toLocaleString('ru-RU', {
+      maximumFractionDigits: 2,
+    })} ${moneySuffix}`
+  }
+  return `${value.toLocaleString('ru-RU', { maximumFractionDigits: 0 })} шт`
+}
+
+function rawKey(metric: DashboardDailyMetric): string {
+  return `${metric}__raw`
+}
+
 /**
- * Динамика ключевых метрик: ломаная по периодам, чипы метрик, легенда справа.
+ * Динамика ключевых метрик: мультивыбор.
+ * Форма каждой линии нормирована по своему min/max (0–100), чтобы динамика
+ * мелких метрик (заказы) была видна рядом с крупными (переходы).
+ * В тултипе — абсолютные значения всех выбранных метрик с единицами.
  */
 export default function DashboardDynamicsChart({
   periods,
-  points,
-  metric,
-  onMetricChange,
+  series,
+  selectedMetrics,
+  onMetricsChange,
   loading,
   error,
+  moneySuffix = '₽',
 }: DashboardDynamicsChartProps) {
   const sortedPeriods = useMemo(
     () => [...periods].sort((a, b) => a.dateFrom.localeCompare(b.dateFrom) || a.id - b.id),
-    [periods]
+    [periods],
   )
 
-  const { chartData, yMax, boundaryDates } = useMemo(() => {
-    const valueByDate = new Map<string, number>()
-    for (const point of points ?? []) {
-      valueByDate.set(point.date, Number(point.value ?? 0))
+  const metricsToPlot = useMemo(
+    () =>
+      selectedMetrics.filter((metric) =>
+        DAILY_METRIC_OPTIONS.some((option) => option.value === metric),
+      ),
+    [selectedMetrics],
+  )
+
+  const { chartData, boundaryDates } = useMemo(() => {
+    const valueByMetricDate = new Map<DashboardDailyMetric, Map<string, number>>()
+    for (const item of series) {
+      const map = new Map<string, number>()
+      for (const point of item.points ?? []) {
+        const numeric = Number(point.value ?? 0)
+        map.set(point.date, Number.isFinite(numeric) ? numeric : 0)
+      }
+      valueByMetricDate.set(item.metric, map)
     }
 
-    /** Только дни, попадающие хотя бы в один активный период (без «дыр» между периодами). */
     const dates: string[] = []
     for (const period of sortedPeriods) {
       let day = dayjs(period.dateFrom)
@@ -88,64 +128,74 @@ export default function DashboardDynamicsChart({
       }
     }
 
-    const baseRows: Array<{ date: string; value: number; periodId: number | null }> = dates.map((date) => {
+    const rangeByMetric = new Map<DashboardDailyMetric, { min: number; max: number }>()
+    for (const metric of metricsToPlot) {
+      let min = Number.POSITIVE_INFINITY
+      let max = Number.NEGATIVE_INFINITY
+      const map = valueByMetricDate.get(metric)
+      for (const date of dates) {
+        const value = map?.get(date) ?? 0
+        min = Math.min(min, value)
+        max = Math.max(max, value)
+      }
+      if (!Number.isFinite(min) || !Number.isFinite(max)) {
+        min = 0
+        max = 1
+      }
+      if (max <= min) {
+        max = min + 1
+      }
+      rangeByMetric.set(metric, { min, max })
+    }
+
+    const rows: ChartRow[] = dates.map((date) => {
       const period = findPeriodForDate(date, sortedPeriods)
-      return {
+      const row: ChartRow = {
         date,
-        value: valueByDate.get(date) ?? 0,
         periodId: period?.id ?? null,
       }
+      for (const metric of metricsToPlot) {
+        const raw = valueByMetricDate.get(metric)?.get(date) ?? 0
+        const range = rangeByMetric.get(metric) ?? { min: 0, max: 1 }
+        const normalized = ((raw - range.min) / (range.max - range.min)) * 100
+        row[metric] = Number.isFinite(normalized) ? normalized : 0
+        row[rawKey(metric)] = raw
+      }
+      return row
     })
 
-    const maxValue = baseRows.reduce((max, row) => Math.max(max, row.value), 0)
-    const axisMax = Math.max(1, Math.ceil(maxValue * 1.1))
-
-    /** Индексы дней каждого периода. */
     const indicesByPeriodId = new Map<number, number[]>()
-    baseRows.forEach((row, index) => {
+    rows.forEach((row, index) => {
       if (row.periodId == null) return
       const list = indicesByPeriodId.get(row.periodId) ?? []
       list.push(index)
       indicesByPeriodId.set(row.periodId, list)
     })
 
-    const chartRows: ChartRow[] = baseRows.map((row) => {
-      const next: ChartRow = {
-        date: row.date,
-        value: row.value,
-        periodId: row.periodId,
-      }
-      for (const period of sortedPeriods) {
-        next[`seg_${period.id}`] = null
-      }
-      return next
-    })
-
-    sortedPeriods.forEach((period, periodIndex) => {
-      const indices = indicesByPeriodId.get(period.id) ?? []
-      if (indices.length === 0) return
-      for (const index of indices) {
-        chartRows[index][`seg_${period.id}`] = chartRows[index].value
-      }
-      /** Соединение с первой точкой следующего периода (как в эталоне). */
-      const nextIndex = indices[indices.length - 1] + 1
-      if (periodIndex < sortedPeriods.length - 1 && nextIndex < chartRows.length) {
-        chartRows[nextIndex][`seg_${period.id}`] = chartRows[nextIndex].value
-      }
-    })
-
     const boundaries: string[] = []
     for (let i = 1; i < sortedPeriods.length; i++) {
       const indices = indicesByPeriodId.get(sortedPeriods[i].id) ?? []
       if (indices.length > 0) {
-        boundaries.push(chartRows[indices[0]].date)
+        boundaries.push(rows[indices[0]].date)
       }
     }
 
-    return { chartData: chartRows, yMax: axisMax, boundaryDates: boundaries }
-  }, [points, sortedPeriods])
+    return {
+      chartData: rows,
+      boundaryDates: boundaries,
+    }
+  }, [series, metricsToPlot, sortedPeriods])
 
-  const metricLabel = DAILY_METRIC_OPTIONS.find((option) => option.value === metric)?.label ?? metric
+  const toggleMetric = (metric: DashboardDailyMetric) => {
+    if (selectedMetrics.includes(metric)) {
+      if (selectedMetrics.length <= 1) {
+        return
+      }
+      onMetricsChange(selectedMetrics.filter((item) => item !== metric))
+      return
+    }
+    onMetricsChange([...selectedMetrics, metric])
+  }
 
   return (
     <div
@@ -180,61 +230,43 @@ export default function DashboardDynamicsChart({
 
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
           {DAILY_METRIC_OPTIONS.map((option) => {
-            const active = option.value === metric
+            const active = metricsToPlot.includes(option.value)
+            const swatch = dailyMetricColor(option.value)
             return (
               <button
                 key={option.value}
                 type="button"
-                onClick={() => onMetricChange(option.value)}
+                onClick={() => toggleMetric(option.value)}
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
+                  gap: 6,
                   height: 28,
                   padding: '0 10px',
                   borderRadius: 7,
-                  border: active ? '1px solid #C4B5FD' : '1px solid transparent',
-                  backgroundColor: active ? '#EDE9FE' : 'transparent',
-                  color: active ? '#3B1C8C' : colors.textSecondary,
+                  border: active ? `1px solid ${swatch}` : '1px solid transparent',
+                  backgroundColor: active ? `${swatch}18` : 'transparent',
+                  color: active ? colors.textPrimary : colors.textSecondary,
                   fontWeight: active ? 600 : 500,
                   fontSize: 12,
-                  cursor: 'pointer',
+                  cursor: metricsToPlot.length === 1 && active ? 'default' : 'pointer',
                 }}
               >
+                <i
+                  style={{
+                    width: 8,
+                    height: 8,
+                    borderRadius: '50%',
+                    backgroundColor: active ? swatch : '#C5C8D4',
+                    display: 'inline-block',
+                  }}
+                />
                 {option.label}
               </button>
             )
           })}
         </div>
 
-        <div
-          style={{
-            display: 'flex',
-            gap: 16,
-            marginLeft: 'auto',
-            flexWrap: 'wrap',
-            alignItems: 'center',
-            color: colors.textSecondary,
-            fontSize: 12,
-          }}
-        >
-          {sortedPeriods.map((period) => (
-            <span
-              key={period.id}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}
-            >
-              <i
-                style={{
-                  width: 9,
-                  height: 9,
-                  borderRadius: '50%',
-                  backgroundColor: colorForPeriod(period),
-                  display: 'inline-block',
-                }}
-              />
-              Период {period.id}
-            </span>
-          ))}
-        </div>
       </div>
 
       {loading ? (
@@ -243,27 +275,24 @@ export default function DashboardDynamicsChart({
         </div>
       ) : error ? (
         <div style={{ color: colors.error, padding: spacing.md }}>{error}</div>
-      ) : chartData.length === 0 ? (
+      ) : chartData.length === 0 || metricsToPlot.length === 0 ? (
         <div style={{ color: colors.textMuted, padding: spacing.md }}>Нет данных за выбранные периоды</div>
       ) : (
-        <div style={{ width: '100%', height: 260 }}>
-          <ResponsiveContainer>
-            <ComposedChart
-              data={chartData}
-              margin={{ top: 8, right: 8, left: 0, bottom: 4 }}
-            >
+        <div style={{ width: '100%', height: 300 }}>
+          <ResponsiveContainer width="100%" height="100%">
+            <ComposedChart data={chartData} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
               <defs>
-                {sortedPeriods.map((period) => (
+                {metricsToPlot.map((metric) => (
                   <linearGradient
-                    key={`grad-${period.id}`}
-                    id={`dashboard-metric-fill-${period.id}`}
+                    key={`fill-${metric}`}
+                    id={`dashboard-metric-area-${metric}`}
                     x1="0"
                     y1="0"
                     x2="0"
                     y2="1"
                   >
-                    <stop offset="0%" stopColor={colorForPeriod(period)} stopOpacity={0.22} />
-                    <stop offset="100%" stopColor={colorForPeriod(period)} stopOpacity={0.02} />
+                    <stop offset="0%" stopColor={dailyMetricColor(metric)} stopOpacity={0.16} />
+                    <stop offset="100%" stopColor={dailyMetricColor(metric)} stopOpacity={0.02} />
                   </linearGradient>
                 ))}
               </defs>
@@ -272,90 +301,96 @@ export default function DashboardDynamicsChart({
                 dataKey="date"
                 type="category"
                 padding={{ left: 0, right: 0 }}
-                interval={0}
+                minTickGap={24}
                 tick={{ fontSize: 11, fill: '#5B6075' }}
                 tickFormatter={(value: string) => dayjs(value).format('DD.MM')}
                 axisLine={{ stroke: '#EEF0F5' }}
                 tickLine={false}
               />
               <YAxis
-                tick={{ fontSize: 11, fill: '#5B6075' }}
-                width={56}
-                domain={[0, yMax]}
+                yAxisId="norm"
+                domain={[0, 100]}
+                hide
                 allowDataOverflow={false}
-                allowDecimals={false}
-                axisLine={false}
-                tickLine={false}
-                tickFormatter={(value: number) =>
-                  Number(value).toLocaleString('ru-RU', { maximumFractionDigits: 0 })
-                }
               />
               <Tooltip
-                formatter={(value: number | string) => [
-                  Number(value).toLocaleString('ru-RU', { maximumFractionDigits: 2 }),
-                  metricLabel,
-                ]}
-                labelFormatter={(label, payload) => {
-                  const row = payload?.[0]?.payload as ChartRow | undefined
+                shared
+                content={({ active, payload, label }) => {
+                  if (!active || payload == null || payload.length === 0) {
+                    return null
+                  }
+                  const row = payload[0]?.payload as ChartRow | undefined
                   const periodId = row?.periodId
                   const dateLabel = dayjs(String(label)).format('DD.MM.YYYY')
-                  return periodId != null ? `${dateLabel} · Период ${periodId}` : dateLabel
+                  return (
+                    <div
+                      style={{
+                        backgroundColor: colors.bgWhite,
+                        border: `1px solid ${colors.border}`,
+                        borderRadius: 8,
+                        padding: '8px 10px',
+                        boxShadow: shadows.sm,
+                        fontSize: 12,
+                      }}
+                    >
+                      <div style={{ fontWeight: 600, marginBottom: 6, color: colors.textPrimary }}>
+                        {periodId != null ? `${dateLabel} · Период ${periodId}` : dateLabel}
+                      </div>
+                      {metricsToPlot.map((metric) => {
+                        const raw = Number(row?.[rawKey(metric)])
+                        return (
+                          <div
+                            key={metric}
+                            style={{
+                              color: dailyMetricColor(metric),
+                              marginTop: 2,
+                              display: 'flex',
+                              gap: 6,
+                              alignItems: 'center',
+                            }}
+                          >
+                            <span>{dailyMetricLabel(metric)}:</span>
+                            <strong>
+                              {Number.isFinite(raw)
+                                ? formatTooltipValue(metric, raw, moneySuffix)
+                                : '—'}
+                            </strong>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )
                 }}
               />
               {boundaryDates.map((date) => (
                 <ReferenceLine
                   key={`boundary-${date}`}
                   x={date}
+                  yAxisId="norm"
                   stroke="#B7BACB"
                   strokeDasharray="4 4"
                   ifOverflow="extendDomain"
                 />
               ))}
-              {sortedPeriods.map((period) => (
-                <Area
-                  key={`area-${period.id}`}
-                  type="linear"
-                  dataKey={`seg_${period.id}`}
-                  name={`Период ${period.id}`}
-                  stroke={colorForPeriod(period)}
-                  fill={`url(#dashboard-metric-fill-${period.id})`}
-                  strokeWidth={2}
-                  strokeLinejoin="round"
-                  connectNulls={false}
-                  isAnimationActive={false}
-                  activeDot={{ r: 5, stroke: '#fff', strokeWidth: 2 }}
-                  dot={(props: {
-                    cx?: number
-                    cy?: number
-                    payload?: ChartRow
-                    index?: number
-                  }) => {
-                    const cx = props.cx
-                    const cy = props.cy
-                    const payload = props.payload
-                    /** Точки только своих дней периода — без соединителя к следующему. */
-                    if (
-                      cx == null ||
-                      cy == null ||
-                      payload == null ||
-                      payload.periodId !== period.id
-                    ) {
-                      return <g key={`dot-skip-${period.id}-${props.index ?? 0}`} />
-                    }
-                    return (
-                      <circle
-                        key={`dot-${period.id}-${payload.date}`}
-                        cx={cx}
-                        cy={cy}
-                        r={4.5}
-                        fill={colorForPeriod(period)}
-                        stroke="#fff"
-                        strokeWidth={2}
-                      />
-                    )
-                  }}
-                />
-              ))}
+              {metricsToPlot.map((metric) => {
+                const stroke = dailyMetricColor(metric)
+                return (
+                  <Area
+                    key={`area-${metric}`}
+                    type="monotone"
+                    yAxisId="norm"
+                    dataKey={metric}
+                    name={dailyMetricLabel(metric)}
+                    stroke={stroke}
+                    fill={`url(#dashboard-metric-area-${metric})`}
+                    strokeWidth={2}
+                    dot={{ r: 2.5, strokeWidth: 0, fill: stroke }}
+                    activeDot={{ r: 4.5, stroke: '#fff', strokeWidth: 1.5 }}
+                    connectNulls
+                    isAnimationActive={false}
+                  />
+                )
+              })}
             </ComposedChart>
           </ResponsiveContainer>
         </div>

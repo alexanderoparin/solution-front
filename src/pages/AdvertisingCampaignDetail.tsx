@@ -1784,6 +1784,7 @@ export default function AdvertisingCampaignDetail() {
                   sellerId={getSelectedSellerId() ?? undefined}
                   dateRange={dateRange}
                   onDateRangeChange={setDateRange}
+                  moneySuffix={moneySuffix}
                 />
               )}
             </div>

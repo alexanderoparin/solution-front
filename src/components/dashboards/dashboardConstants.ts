@@ -1,16 +1,20 @@
 import type { AggregatedMetrics } from '../../types/analytics'
 import type { DashboardDailyMetric } from '../../types/analytics'
 
-/** Цвета периодов P1–P5 по макету дашбордов (закреплены за номером). */
-export const PERIOD_COLORS = ['#7C3AED', '#0891B2', '#16A34A', '#D4A106', '#DC2626'] as const
+/**
+ * Цвета периодов P1–P5 (закреплены за номером).
+ * Без красного/зелёного — не читаются как падение/рост.
+ * П1→П5: оранжевый, жёлтый, голубой, синий, фиолетовый.
+ */
+export const PERIOD_COLORS = ['#EA580C', '#CA8A04', '#0EA5E9', '#2563EB', '#7C3AED'] as const
 
 /** Пастельные заливки карточек периодов (фон). */
 export const PERIOD_BG_COLORS = [
-  '#F3E8FF',
-  '#E0F7FA',
-  '#DCFCE7',
+  '#FFEDD5',
   '#FEF9C3',
-  '#FEE2E2',
+  '#E0F2FE',
+  '#DBEAFE',
+  '#F3E8FF',
 ] as const
 
 export const MAX_DASHBOARD_PERIODS = 5
@@ -127,6 +131,45 @@ export const DAILY_METRIC_OPTIONS: { value: DashboardDailyMetric; label: string 
   { value: 'clicks', label: 'Клики' },
   { value: 'views', label: 'Просмотры' },
 ]
+
+/** Шкала оси Y: штуки и деньги разносят по разным осям (как в mpstats). */
+export type DailyMetricAxisScale = 'count' | 'money'
+
+export const DAILY_METRIC_AXIS_SCALE: Record<DashboardDailyMetric, DailyMetricAxisScale> = {
+  orders: 'count',
+  transitions: 'count',
+  cart: 'count',
+  clicks: 'count',
+  views: 'count',
+  ordersAmount: 'money',
+  costs: 'money',
+}
+
+/**
+ * Цвета линий метрик — разные оттенки, без пересечения с PERIOD_COLORS
+ * и без кучи близких красных/зелёных.
+ */
+export const DAILY_METRIC_LINE_COLORS: Record<DashboardDailyMetric, string> = {
+  orders: '#EC4899',
+  ordersAmount: '#14B8A6',
+  transitions: '#6366F1',
+  cart: '#854D0E',
+  costs: '#DC2626',
+  clicks: '#22C55E',
+  views: '#0E7490',
+}
+
+export function dailyMetricLabel(metric: DashboardDailyMetric): string {
+  return DAILY_METRIC_OPTIONS.find((option) => option.value === metric)?.label ?? metric
+}
+
+export function dailyMetricColor(metric: DashboardDailyMetric): string {
+  return DAILY_METRIC_LINE_COLORS[metric] ?? '#7C3AED'
+}
+
+export function dailyMetricAxisScale(metric: DashboardDailyMetric): DailyMetricAxisScale {
+  return DAILY_METRIC_AXIS_SCALE[metric] ?? 'count'
+}
 
 /** Цвет по нулевому индексу в палитре (0 = Период 1). */
 export function periodColor(index: number): string {

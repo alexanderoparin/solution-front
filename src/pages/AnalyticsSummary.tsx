@@ -35,6 +35,7 @@ import { useStoredCabinet } from '../hooks/useStoredCabinet'
 import { ONBOARDING_TARGETS } from '../onboarding/targets'
 import { useCabinetCurrency } from '../hooks/useCabinetCurrency'
 import { currencyLabel } from '../utils/money'
+import ArticleSubjectBulkSelect from '../components/ArticleSubjectBulkSelect'
 
 dayjs.locale('ru')
 
@@ -1041,7 +1042,7 @@ export default function AnalyticsSummary() {
             {originalArticles.length > 0 ? (
               <Popover
                 content={
-                  <div className="summary-filter-panel" style={{ width: '400px', maxHeight: 'min(520px, calc(100vh - 160px))', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+                  <div className="summary-filter-panel" style={{ width: '460px', maxHeight: 'min(520px, calc(100vh - 160px))', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
                     <Input
                       placeholder="Поиск по артикулу или названию"
                       prefix={<SearchOutlined style={{ color: '#94A3B8' }} />}
@@ -1050,7 +1051,7 @@ export default function AnalyticsSummary() {
                       style={{ marginBottom: '12px' }}
                       allowClear
                     />
-                    <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+                    <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap', alignItems: 'center' }}>
                     <Button
                       size="small"
                       onClick={() => {
@@ -1069,6 +1070,19 @@ export default function AnalyticsSummary() {
                     >
                       Снять все
                     </Button>
+                    <ArticleSubjectBulkSelect
+                      articles={originalArticles}
+                      excludedNmIds={excludedNmIds}
+                      onExcludedChange={(next) => {
+                        if (selectedCabinetId != null) {
+                          writeSharedFilterToNone(
+                            selectedCabinetId,
+                            next.size >= originalArticles.length && originalArticles.length > 0,
+                          )
+                        }
+                        setExcludedNmIds(next)
+                      }}
+                    />
                   </div>
                   <div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
                     {originalArticles
@@ -1133,7 +1147,7 @@ export default function AnalyticsSummary() {
               title="Фильтр артикулов"
               trigger="click"
               placement="bottomLeft"
-              overlayStyle={{ maxWidth: '450px' }}
+              overlayStyle={{ maxWidth: '480px' }}
             >
                 <Button
                   icon={<FilterOutlined />}

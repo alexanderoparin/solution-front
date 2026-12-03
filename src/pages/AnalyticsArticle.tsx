@@ -2291,6 +2291,7 @@ export default function AnalyticsArticle() {
           sellerId={getSelectedSellerId()}
           dateRange={dateRange}
           onDateRangeChange={setDateRange}
+          moneySuffix={moneySuffix}
         />
       )}
 

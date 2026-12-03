@@ -112,6 +112,8 @@ export interface DashboardStocksResponse {
   fbs: number
   fboSharePercent: number
   fbsSharePercent: number
+  /** Сумма остатков на складах, ₽ (кол-во × цена продажи WB). */
+  stockValueRub?: number | null
   bySize: DashboardStockSize[]
   updatedAt: string | null
   articles: ArticleSummary[]
@@ -126,6 +128,8 @@ export interface DashboardRankingItem {
   orders: number
   ordersAmount: number
   changePercent: number | null
+  /** Абсолютное изменение заказов (шт.) к предыдущему периоду; для топа по заказам — null. */
+  changeOrders: number | null
 }
 
 export interface DashboardRankingsResponse {

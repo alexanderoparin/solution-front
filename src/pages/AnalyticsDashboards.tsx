@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { Component, useCallback, useEffect, useLayoutEffect, useMemo, useState, type ErrorInfo, type ReactNode } from 'react'
 import { Button, Checkbox, Input, Popover, Tooltip, message } from 'antd'
 import { FilterOutlined, SearchOutlined } from '@ant-design/icons'
 import dayjs, { type Dayjs } from 'dayjs'
 import 'dayjs/locale/ru'
-import { useQuery } from '@tanstack/react-query'
+import { useQueries, useQuery } from '@tanstack/react-query'
 import { analyticsApi } from '../api/analytics'
 import { cabinetsApi } from '../api/cabinets'
 import {
@@ -46,10 +46,40 @@ import DashboardDynamicsChart from '../components/dashboards/DashboardDynamicsCh
 import DashboardStocksBlock from '../components/dashboards/DashboardStocksBlock'
 import DashboardRankingsBlock from '../components/dashboards/DashboardRankingsBlock'
 import { MAX_DASHBOARD_PERIODS } from '../components/dashboards/dashboardConstants'
+import ArticleSubjectBulkSelect from '../components/ArticleSubjectBulkSelect'
 
 dayjs.locale('ru')
 
 const PERIODS_STORAGE_KEY = 'analytics_dashboard_periods'
+
+/**
+ * Локальный перехват ошибки графика: страница не должна уходить в белый экран.
+ */
+class DashboardChartErrorBoundary extends Component<
+  { children: ReactNode },
+  { errorMessage: string | null }
+> {
+  state = { errorMessage: null as string | null }
+
+  static getDerivedStateFromError(error: Error) {
+    return { errorMessage: error?.message || 'Ошибка отрисовки графика' }
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error('DashboardDynamicsChart crashed', error, info)
+  }
+
+  render() {
+    if (this.state.errorMessage) {
+      return (
+        <div style={{ color: colors.error, padding: spacing.md }}>
+          Не удалось отрисовать динамику: {this.state.errorMessage}
+        </div>
+      )
+    }
+    return this.props.children
+  }
+}
 
 /**
  * Страница «Аналитика → Дашборды» (только WB; для Ozon — заглушка).
@@ -128,7 +158,7 @@ export default function AnalyticsDashboards() {
   const [excludedNmIds, setExcludedNmIds] = useState<Set<number>>(new Set())
   const [originalArticles, setOriginalArticles] = useState<ArticleSummary[]>([])
   const [articleCatalogLoading, setArticleCatalogLoading] = useState(true)
-  const [dailyMetric, setDailyMetric] = useState<DashboardDailyMetric>('orders')
+  const [dailyMetrics, setDailyMetrics] = useState<DashboardDailyMetric[]>(['orders', 'costs'])
   const [stockNmId, setStockNmId] = useState<number | null>(null)
   const [fulfillment, setFulfillment] = useState<DashboardFulfillment>('ALL')
 
@@ -292,7 +322,10 @@ export default function AnalyticsDashboards() {
   }, [originalArticles, filteredArticles])
 
   const filterToNone = originalArticles.length > 0 && filteredArticles.length === 0
-  const includedNmIds = filteredArticles.map((a) => a.nmId)
+  const includedNmIds = useMemo(
+    () => filteredArticles.map((a) => a.nmId),
+    [filteredArticles],
+  )
 
   const queriesEnabled =
     !articleCatalogLoading &&
@@ -341,16 +374,26 @@ export default function AnalyticsDashboards() {
     enabled: queriesEnabled,
   })
 
-  const dailyQuery = useQuery({
-    queryKey: ['dashboard-daily', commonFilter, periods, dailyMetric],
-    queryFn: () =>
-      analyticsApi.getDashboardDaily({
-        ...commonFilter,
-        periods,
-        metric: dailyMetric,
-      }),
-    enabled: queriesEnabled,
+  const dailyQueries = useQueries({
+    queries: dailyMetrics.map((metric) => ({
+      queryKey: ['dashboard-daily', commonFilter, periods, metric] as const,
+      queryFn: () =>
+        analyticsApi.getDashboardDaily({
+          ...commonFilter,
+          periods,
+          metric,
+        }),
+      enabled: queriesEnabled,
+    })),
   })
+  const dailySeries = dailyMetrics.map((metric, index) => ({
+    metric,
+    points: dailyQueries[index]?.data?.points,
+  }))
+  const dailyLoading = dailyQueries.some((query) => query.isLoading) || articleCatalogLoading
+  const dailyError = dailyQueries.some((query) => query.isError)
+    ? 'Не удалось загрузить динамику'
+    : null
 
   const rankingsQuery = useQuery({
     queryKey: ['dashboard-rankings', commonFilter, periods],
@@ -408,7 +451,8 @@ export default function AnalyticsDashboards() {
       dayjs(periods[0].dateTo)
     )
     const start = latest.add(1, 'day')
-    const end = start.add(2, 'day')
+    // По умолчанию новый период — 7 дней включительно.
+    const end = start.add(6, 'day')
     setPeriods(
       sortAndRenumberPeriods([
         ...periods,
@@ -488,8 +532,8 @@ export default function AnalyticsDashboards() {
                 {originalArticles.length > 0 ? (
                   <Popover
                     content={
-                      <div style={{ width: 400, maxHeight: 480, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
-                        <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+                      <div style={{ width: 460, maxHeight: 480, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+                        <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap', alignItems: 'center' }}>
                           <Button
                             size="small"
                             onClick={() => {
@@ -508,6 +552,19 @@ export default function AnalyticsDashboards() {
                           >
                             Снять все
                           </Button>
+                          <ArticleSubjectBulkSelect
+                            articles={originalArticles}
+                            excludedNmIds={excludedNmIds}
+                            onExcludedChange={(next) => {
+                              if (selectedCabinetId != null) {
+                                writeSharedFilterToNone(
+                                  selectedCabinetId,
+                                  next.size >= originalArticles.length && originalArticles.length > 0,
+                                )
+                              }
+                              setExcludedNmIds(next)
+                            }}
+                          />
                         </div>
                         <div style={{ flex: 1, overflowY: 'auto' }}>
                           {originalArticles
@@ -631,14 +688,17 @@ export default function AnalyticsDashboards() {
             </section>
 
             <section style={{ marginBottom: spacing.xl }}>
-              <DashboardDynamicsChart
-                periods={periods}
-                points={dailyQuery.data?.points}
-                metric={dailyMetric}
-                onMetricChange={setDailyMetric}
-                loading={dailyQuery.isLoading || articleCatalogLoading}
-                error={dailyQuery.isError ? 'Не удалось загрузить динамику' : null}
-              />
+              <DashboardChartErrorBoundary>
+                <DashboardDynamicsChart
+                  periods={periods}
+                  series={dailySeries}
+                  selectedMetrics={dailyMetrics}
+                  onMetricsChange={setDailyMetrics}
+                  loading={dailyLoading}
+                  error={dailyError}
+                  moneySuffix={moneySuffix}
+                />
+              </DashboardChartErrorBoundary>
             </section>
 
             <section style={{ marginBottom: spacing.xl }}>
@@ -662,6 +722,7 @@ export default function AnalyticsDashboards() {
                 fulfillment={fulfillment}
                 onNmIdChange={setStockNmId}
                 onFulfillmentChange={setFulfillment}
+                moneySuffix={moneySuffix}
               />
             </section>
 

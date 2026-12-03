@@ -19,7 +19,6 @@ import {
   periodColorById,
   type KpiMetricDef,
 } from './dashboardConstants'
-import { DashboardKpiIcon } from './DashboardKpiIcons'
 
 interface DashboardKpiCardsProps {
   periods: Period[]
@@ -204,93 +203,37 @@ function KpiCard({
         boxSizing: 'border-box',
       }}
     >
-      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
-        <span
-          style={{
-            width: 34,
-            height: 34,
-            borderRadius: 10,
-            backgroundColor: tone.bg,
-            display: 'inline-flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            flexShrink: 0,
-          }}
-        >
-          <DashboardKpiIcon metricKey={def.key} color={tone.fg} size={18} />
-        </span>
+      <div
+        style={{
+          fontSize: 11,
+          color: colors.textSecondary,
+          lineHeight: 1.2,
+          fontWeight: 500,
+          whiteSpace: 'nowrap',
+          overflow: 'hidden',
+          textOverflow: 'ellipsis',
+        }}
+      >
+        {label}
+      </div>
 
-        <div style={{ flex: 1, minWidth: 0 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        <div style={{ flex: '1 1 48%', minWidth: 0 }}>
           <div
             style={{
-              fontSize: 11,
-              color: colors.textSecondary,
-              lineHeight: 1.2,
-              fontWeight: 500,
-              whiteSpace: 'nowrap',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
+              fontSize: 20,
+              fontWeight: 700,
+              color: colors.textPrimary,
+              lineHeight: 1.1,
             }}
           >
-            {label}
+            {formatKpiValue(value == null ? null : Number(value), def)}
           </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 2 }}>
-            <div
-              style={{
-                flex: 1,
-                minWidth: 0,
-                fontSize: 20,
-                fontWeight: 700,
-                color: colors.textPrimary,
-                lineHeight: 1.1,
-              }}
-            >
-              {formatKpiValue(value == null ? null : Number(value), def)}
-            </div>
-            <div style={{ width: 56, height: 32, flexShrink: 0 }}>
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={sparkData} margin={{ top: 2, right: 0, left: 0, bottom: 0 }}>
-                  <defs>
-                    <linearGradient id={`kpi-spark-${def.key}`} x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor={tone.fg} stopOpacity={0.3} />
-                      <stop offset="100%" stopColor={tone.fg} stopOpacity={0} />
-                    </linearGradient>
-                  </defs>
-                  <Area
-                    type="monotone"
-                    dataKey="v"
-                    stroke={tone.fg}
-                    fill={`url(#kpi-spark-${def.key})`}
-                    strokeWidth={2}
-                    dot={(props: { cx?: number; cy?: number; index?: number }) => {
-                      const cx = props.cx ?? 0
-                      const cy = props.cy ?? 0
-                      const index = props.index ?? 0
-                      return (
-                        <circle
-                          key={`dot-${index}`}
-                          cx={cx}
-                          cy={cy}
-                          r={2}
-                          fill={tone.fg}
-                          stroke="#fff"
-                          strokeWidth={1}
-                        />
-                      )
-                    }}
-                    isAnimationActive={false}
-                  />
-                </AreaChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
-
           <div
             style={{
               fontSize: 11,
               lineHeight: 1.2,
-              marginTop: 1,
+              marginTop: 2,
               whiteSpace: 'nowrap',
               overflow: 'hidden',
               textOverflow: 'ellipsis',
@@ -307,6 +250,42 @@ function KpiCard({
               <span style={{ color: colors.textMuted }}>—</span>
             )}
           </div>
+        </div>
+        <div style={{ flex: '1 1 52%', minWidth: 88, height: 44 }}>
+          <ResponsiveContainer width="100%" height="100%">
+            <AreaChart data={sparkData} margin={{ top: 2, right: 2, left: 0, bottom: 0 }}>
+              <defs>
+                <linearGradient id={`kpi-spark-${def.key}`} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor={tone.fg} stopOpacity={0.3} />
+                  <stop offset="100%" stopColor={tone.fg} stopOpacity={0} />
+                </linearGradient>
+              </defs>
+              <Area
+                type="monotone"
+                dataKey="v"
+                stroke={tone.fg}
+                fill={`url(#kpi-spark-${def.key})`}
+                strokeWidth={2}
+                dot={(props: { cx?: number; cy?: number; index?: number }) => {
+                  const cx = props.cx ?? 0
+                  const cy = props.cy ?? 0
+                  const index = props.index ?? 0
+                  return (
+                    <circle
+                      key={`dot-${index}`}
+                      cx={cx}
+                      cy={cy}
+                      r={2}
+                      fill={tone.fg}
+                      stroke="#fff"
+                      strokeWidth={1}
+                    />
+                  )
+                }}
+                isAnimationActive={false}
+              />
+            </AreaChart>
+          </ResponsiveContainer>
         </div>
       </div>
 

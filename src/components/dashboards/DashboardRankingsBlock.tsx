@@ -1,5 +1,5 @@
-import type { CSSProperties } from 'react'
-import { Spin } from 'antd'
+import { useMemo, useState, type CSSProperties } from 'react'
+import { Segmented, Spin } from 'antd'
 import { Link } from 'react-router-dom'
 import type { DashboardRankingItem, DashboardRankingsResponse } from '../../types/analytics'
 import { colors, shadows, spacing } from '../../styles/analytics'
@@ -13,6 +13,9 @@ interface DashboardRankingsBlockProps {
 
 type RankingVariant = 'orders' | 'growth' | 'decline'
 
+/** Режим сортировки для роста/падения. */
+type ChangeSortMode = 'percent' | 'orders'
+
 const GOOD = '#16A34A'
 const GOOD_BG = '#DCFCE7'
 const BAD = '#DC2626'
@@ -21,8 +24,13 @@ const SUM_BG = '#ECFDF3'
 const HEADER_LINE = '#ECEEF5'
 const ROW_LINE = '#F3F4F8'
 
+/** Видимая высота таблицы: шапка + 5 строк, остальное — скролл. */
+const VISIBLE_ROWS = 5
+const ROW_HEIGHT_PX = 40
+const HEADER_HEIGHT_PX = 32
+
 /**
- * Три карточки топ-5 по макету дашбордов.
+ * Три карточки рейтингов по макету дашбордов (полный список, скролл на 5 строк).
  */
 export default function DashboardRankingsBlock({
   data,
@@ -73,6 +81,18 @@ export default function DashboardRankingsBlock({
             grid-template-columns: 1fr;
           }
         }
+        .dashboard-rankings-sort .ant-segmented {
+          background: #F3F4F8;
+          padding: 2px;
+          border-radius: 8px;
+        }
+        .dashboard-rankings-sort .ant-segmented-item {
+          border-radius: 6px;
+          min-height: 24px;
+          line-height: 22px;
+          font-size: 12px;
+          font-weight: 600;
+        }
       `}</style>
     </div>
   )
@@ -89,20 +109,15 @@ function RankingCard({
   moneySuffix: string
   variant: RankingVariant
 }) {
-  const metricHeaders =
-    variant === 'orders'
-      ? (
-          <>
-            <th style={thCenterStyle}>Заказы, шт</th>
-            <th style={thCenterStyle}>Сумма заказов, {moneySuffix}</th>
-          </>
-        )
-      : (
-          <>
-            <th style={thCenterStyle}>{variant === 'growth' ? 'Рост, %' : 'Падение, %'}</th>
-            <th style={thCenterStyle}>Заказы, шт</th>
-          </>
-        )
+  const [sortMode, setSortMode] = useState<ChangeSortMode>('percent')
+  const showSortToggle = variant === 'growth' || variant === 'decline'
+
+  const displayItems = useMemo(() => {
+    if (!showSortToggle) {
+      return items
+    }
+    return sortChangeItems(items, variant, sortMode)
+  }, [items, showSortToggle, variant, sortMode])
 
   return (
     <div
@@ -118,22 +133,56 @@ function RankingCard({
         minWidth: 0,
       }}
     >
-      <h3
+      <div
         style={{
-          margin: 0,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 10,
           marginBottom: 12,
-          fontSize: 14,
-          fontWeight: 700,
-          color: '#141625',
+          minWidth: 0,
         }}
       >
-        {title}
-      </h3>
+        <h3
+          style={{
+            margin: 0,
+            fontSize: 14,
+            fontWeight: 700,
+            color: '#141625',
+            minWidth: 0,
+          }}
+        >
+          {title}
+        </h3>
+        {showSortToggle ? (
+          <div className="dashboard-rankings-sort" style={{ flexShrink: 0 }}>
+            <Segmented
+              size="small"
+              value={sortMode}
+              onChange={(value) => setSortMode(value as ChangeSortMode)}
+              options={[
+                { label: 'шт', value: 'orders' },
+                { label: '%', value: 'percent' },
+              ]}
+            />
+          </div>
+        ) : null}
+      </div>
 
-      {items.length === 0 ? (
+      {displayItems.length === 0 ? (
         <div style={{ color: '#9CA0B3', fontSize: 13 }}>Нет данных</div>
       ) : (
-        <div style={{ overflowX: 'auto', flex: 1, minWidth: 0 }}>
+        <div
+          style={{
+            /* Только вертикальный скролл: горизонтальная полоса появлялась
+               из‑за вертикального скроллбара + nowrap в шапке «Сумма заказов». */
+            overflowX: 'hidden',
+            overflowY: displayItems.length > VISIBLE_ROWS ? 'auto' : 'hidden',
+            flex: 1,
+            minWidth: 0,
+            maxHeight: HEADER_HEIGHT_PX + VISIBLE_ROWS * ROW_HEIGHT_PX,
+          }}
+        >
           <table
             style={{
               width: '100%',
@@ -146,24 +195,39 @@ function RankingCard({
               <col style={{ width: COL.article }} />
               <col style={{ width: COL.photo }} />
               <col />
-              <col style={{ width: COL.metric }} />
-              <col style={{ width: COL.metric }} />
+              <col style={{ width: variant === 'orders' ? COL.metricOrders : COL.metric }} />
+              <col style={{ width: variant === 'orders' ? COL.metricSum : COL.metric }} />
             </colgroup>
             <thead>
               <tr>
-                <th style={thCenterStyle}>#</th>
-                <th style={thCenterStyle}>Артикул</th>
-                <th style={thCenterStyle} />
-                <th style={thLeftStyle}>Название товара</th>
-                {metricHeaders}
+                <th style={stickyThCenterStyle}>#</th>
+                <th style={stickyThCenterStyle}>Артикул</th>
+                <th style={stickyThCenterStyle} />
+                <th style={stickyThLeftStyle}>Название товара</th>
+                {variant === 'orders' ? (
+                  <>
+                    <th style={stickyThCenterWrapStyle}>Заказы, шт</th>
+                    <th style={stickyThCenterWrapStyle}>Сумма, {moneySuffix}</th>
+                  </>
+                ) : (
+                  <>
+                    <th style={stickyThCenterStyle}>
+                      {variant === 'growth' ? 'Рост' : 'Падение'}, {sortMode === 'percent' ? '%' : 'шт'}
+                    </th>
+                    <th style={stickyThCenterStyle}>
+                      {sortMode === 'percent' ? 'Изм., шт' : '%'}
+                    </th>
+                  </>
+                )}
               </tr>
             </thead>
             <tbody>
-              {items.map((item) => (
+              {displayItems.map((item) => (
                 <RankingTableRow
                   key={`${variant}-${item.nmId}`}
                   item={item}
                   variant={variant}
+                  sortMode={sortMode}
                 />
               ))}
             </tbody>
@@ -174,17 +238,41 @@ function RankingCard({
   )
 }
 
+/**
+ * Пересортировка роста/падения по % или по абсолютному изменению (шт.) с перенумерацией ранга.
+ */
+function sortChangeItems(
+  items: DashboardRankingItem[],
+  variant: 'growth' | 'decline',
+  sortMode: ChangeSortMode,
+): DashboardRankingItem[] {
+  const sorted = [...items].sort((a, b) => {
+    if (sortMode === 'percent') {
+      const ap = Number(a.changePercent ?? 0)
+      const bp = Number(b.changePercent ?? 0)
+      return variant === 'growth' ? bp - ap : ap - bp
+    }
+    const ao = a.changeOrders ?? 0
+    const bo = b.changeOrders ?? 0
+    return variant === 'growth' ? bo - ao : ao - bo
+  })
+  return sorted.map((item, index) => ({ ...item, rank: index + 1 }))
+}
+
 function RankingTableRow({
   item,
   variant,
+  sortMode,
 }: {
   item: DashboardRankingItem
   variant: RankingVariant
+  sortMode: ChangeSortMode
 }) {
   const changePct = item.changePercent == null ? null : Number(item.changePercent)
+  const changeOrders = item.changeOrders
 
   return (
-    <tr>
+    <tr style={{ height: ROW_HEIGHT_PX }}>
       <td style={{ ...tdCenterStyle, color: '#5B6075', fontWeight: 600 }}>{item.rank}</td>
       <td style={tdCenterStyle}>
         <Link
@@ -263,22 +351,50 @@ function RankingTableRow({
         </>
       ) : (
         <>
-          <td
-            style={{
-              ...tdCenterStyle,
-              fontWeight: 600,
-              color: variant === 'decline' ? BAD : GOOD,
-              backgroundColor: variant === 'decline' ? BAD_BG : GOOD_BG,
-            }}
-          >
-            {changePct == null ? 'н/д' : formatPct1(changePct)}
-          </td>
+          <ChangeMetricCell
+            variant={variant}
+            highlighted
+            text={
+              sortMode === 'percent'
+                ? changePct == null
+                  ? 'н/д'
+                  : formatPct1(changePct)
+                : formatOrdersDelta(changeOrders)
+            }
+          />
           <td style={tdCenterStyle}>
-            {(item.orders ?? 0).toLocaleString('ru-RU')}
+            {sortMode === 'percent'
+              ? formatOrdersDelta(changeOrders)
+              : changePct == null
+                ? 'н/д'
+                : formatPct1(changePct)}
           </td>
         </>
       )}
     </tr>
+  )
+}
+
+function ChangeMetricCell({
+  variant,
+  highlighted,
+  text,
+}: {
+  variant: 'growth' | 'decline'
+  highlighted: boolean
+  text: string
+}) {
+  return (
+    <td
+      style={{
+        ...tdCenterStyle,
+        fontWeight: 600,
+        color: highlighted ? (variant === 'decline' ? BAD : GOOD) : '#141625',
+        backgroundColor: highlighted ? (variant === 'decline' ? BAD_BG : GOOD_BG) : undefined,
+      }}
+    >
+      {text}
+    </td>
   )
 }
 
@@ -288,39 +404,70 @@ function formatPct1(value: number): string {
   return `${sign}${value.toFixed(1)}%`
 }
 
+/** Абсолютное изменение заказов: +12 / -5 / 0. */
+function formatOrdersDelta(value: number | null | undefined): string {
+  if (value == null) {
+    return 'н/д'
+  }
+  const sign = value > 0 ? '+' : ''
+  return `${sign}${value.toLocaleString('ru-RU')}`
+}
+
 const COL = {
   rank: 28,
-  article: 78,
+  article: 72,
   photo: 34,
   metric: 88,
+  metricOrders: 72,
+  metricSum: 84,
 } as const
 
 const thBase: CSSProperties = {
   fontWeight: 500,
   color: '#9CA0B3',
   fontSize: 11.5,
-  padding: 6,
+  padding: '6px 4px',
   borderBottom: `1px solid ${HEADER_LINE}`,
   whiteSpace: 'nowrap',
+  backgroundColor: '#FFFFFF',
+  height: HEADER_HEIGHT_PX,
+  boxSizing: 'border-box',
 }
 
-const thCenterStyle: CSSProperties = {
+const stickyTh: CSSProperties = {
+  position: 'sticky',
+  top: 0,
+  zIndex: 1,
+}
+
+const stickyThCenterStyle: CSSProperties = {
   ...thBase,
+  ...stickyTh,
   textAlign: 'center',
 }
 
-const thLeftStyle: CSSProperties = {
+const stickyThCenterWrapStyle: CSSProperties = {
+  ...stickyThCenterStyle,
+  whiteSpace: 'normal',
+  lineHeight: 1.15,
+  overflow: 'hidden',
+}
+
+const stickyThLeftStyle: CSSProperties = {
   ...thBase,
+  ...stickyTh,
   textAlign: 'left',
 }
 
 const tdBase: CSSProperties = {
   fontSize: 12,
-  padding: 6,
+  padding: '6px 4px',
   borderBottom: `1px solid ${ROW_LINE}`,
   verticalAlign: 'middle',
   whiteSpace: 'nowrap',
   fontVariantNumeric: 'tabular-nums',
+  height: ROW_HEIGHT_PX,
+  boxSizing: 'border-box',
 }
 
 const tdCenterStyle: CSSProperties = {

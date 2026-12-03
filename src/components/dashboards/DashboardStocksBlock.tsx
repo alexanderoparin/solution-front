@@ -40,6 +40,7 @@ interface DashboardStocksBlockProps {
   fulfillment: DashboardFulfillment
   onNmIdChange: (nmId: number | null) => void
   onFulfillmentChange: (value: DashboardFulfillment) => void
+  moneySuffix?: string
 }
 
 const CARD_STYLE: CSSProperties = {
@@ -78,6 +79,7 @@ export default function DashboardStocksBlock({
   fulfillment,
   onNmIdChange,
   onFulfillmentChange,
+  moneySuffix = '₽',
 }: DashboardStocksBlockProps) {
   const sizeRows = useMemo(() => {
     const rows = [...(sizeData?.bySize ?? [])].sort((a, b) => compareSizes(a.size, b.size))
@@ -127,6 +129,7 @@ export default function DashboardStocksBlock({
   const total = fbo + fbs
   const fboPct = total > 0 ? (fbo / total) * 100 : 0
   const fbsPct = total > 0 ? (fbs / total) * 100 : 0
+  const stockValueRub = overview?.stockValueRub ?? null
   const updatedAt = overview?.updatedAt ?? sizeData?.updatedAt ?? null
 
   /** Ширина области графика: при многих размерах (обувь) — горизонтальный скролл. */
@@ -160,19 +163,25 @@ export default function DashboardStocksBlock({
           <div style={cardHeadStyle}>
             <h3 style={cardTitleStyle}>Остатки FBO / FBS</h3>
           </div>
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 20,
-              flex: 1,
-              minHeight: SIZE_BODY_HEIGHT,
-            }}
-          >
+          <div className="dashboard-stocks-donut-row">
             <StockDonut fbo={fbo} fbs={fbs} total={total} />
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 20, minWidth: 0 }}>
-              <DonutLegendRow color={STOCK_FBO_COLOR} label="FBO" percent={fboPct} amount={fbo} />
-              <DonutLegendRow color={STOCK_FBS_COLOR} label="FBS" percent={fbsPct} amount={fbs} />
+            <div className="dashboard-stocks-donut-side">
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0 }}>
+                <DonutLegendRow color={STOCK_FBO_COLOR} label="FBO" percent={fboPct} amount={fbo} />
+                <DonutLegendRow color={STOCK_FBS_COLOR} label="FBS" percent={fbsPct} amount={fbs} />
+              </div>
+              <div className="dashboard-stocks-value-box">
+                <div className="dashboard-stocks-value-label">
+                  Сумма остатков
+                  <br />
+                  на складах, {moneySuffix}
+                </div>
+                <div className="dashboard-stocks-value-num">
+                  {stockValueRub == null
+                    ? '—'
+                    : Number(stockValueRub).toLocaleString('ru-RU', { maximumFractionDigits: 0 })}
+                </div>
+              </div>
             </div>
           </div>
         </section>
@@ -400,9 +409,48 @@ export default function DashboardStocksBlock({
       <style>{`
         .dashboard-stocks-grid {
           display: grid;
-          grid-template-columns: 1fr 1.6fr 1.2fr;
+          /* Первый блок: донут + легенда + сумма; без лишнего воздуха справа у серой плашки. */
+          grid-template-columns: 360px minmax(0, 1fr) minmax(200px, 280px);
           gap: 12px;
           align-items: stretch;
+        }
+        .dashboard-stocks-donut-row {
+          display: flex;
+          align-items: center;
+          flex-wrap: nowrap;
+          gap: 14px;
+          flex: 1;
+          min-width: 0;
+        }
+        .dashboard-stocks-donut-side {
+          display: flex;
+          flex-direction: column;
+          justify-content: center;
+          gap: 12px;
+          flex: 1 1 auto;
+          min-width: 0;
+        }
+        .dashboard-stocks-value-box {
+          padding: 8px 10px;
+          border-radius: 8px;
+          background: #F7F7FB;
+          box-sizing: border-box;
+          width: 100%;
+        }
+        .dashboard-stocks-value-label {
+          font-size: 11px;
+          font-weight: 500;
+          color: #5B6075;
+          line-height: 1.25;
+          margin-bottom: 4px;
+        }
+        .dashboard-stocks-value-num {
+          font-size: 15px;
+          font-weight: 700;
+          color: #141625;
+          line-height: 1.2;
+          font-variant-numeric: tabular-nums;
+          white-space: nowrap;
         }
         @media (max-width: 1280px) {
           .dashboard-stocks-grid {
