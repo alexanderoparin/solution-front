@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Button, InputNumber, Modal, Radio, Select, Spin, Tooltip, message } from 'antd'
-import { EditOutlined, PauseCircleOutlined, PlayCircleOutlined } from '@ant-design/icons'
+import { EditOutlined, PauseCircleOutlined, PictureOutlined, PlayCircleOutlined } from '@ant-design/icons'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import Header from '../components/Header'
 import Breadcrumbs from '../components/Breadcrumbs'
@@ -146,6 +146,21 @@ export default function AbTestDetail() {
     },
     onError: (err: { response?: { data?: { error?: string; message?: string } } }) => {
       message.error(err?.response?.data?.error ?? err?.response?.data?.message ?? 'Не удалось изменить паузу')
+    },
+  })
+
+  const applyMainMutation = useMutation({
+    mutationFn: (variantId: number) =>
+      abTestApi.applyVariantAsMain(testId, variantId, requestSellerId, requestCabinetId ?? undefined),
+    onSuccess: (data) => {
+      queryClient.setQueryData(['abTest', testId, requestSellerId, requestCabinetId], data)
+      queryClient.invalidateQueries({ queryKey: ['abTests'] })
+      message.success('Постановка на главное фото поставлена в очередь')
+    },
+    onError: (err: { response?: { data?: { error?: string; message?: string } } }) => {
+      message.error(
+        err?.response?.data?.error ?? err?.response?.data?.message ?? 'Не удалось поставить на главное фото',
+      )
     },
   })
 
@@ -305,6 +320,7 @@ export default function AbTestDetail() {
                   const showInColor = v.activeOnWb && !v.paused
                   const canPause = test.status === 'ENABLED' && !v.paused && activeUnpausedCount > 1
                   const canResume = test.status === 'ENABLED' && !!v.paused
+                  const canApplyMain = test.status === 'ENABLED'
                   return (
                     <div
                       key={v.id}
@@ -443,6 +459,24 @@ export default function AbTestDetail() {
                             }
                           >
                             {v.paused ? 'Снять паузу' : 'На паузу'}
+                          </Button>
+                        </Tooltip>
+                      )}
+                      {canApplyMain && (
+                        <Tooltip title="Сразу поставить это фото главным на карточке WB (в обход ротации)">
+                          <Button
+                            block
+                            size="small"
+                            type={v.activeOnWb ? 'default' : 'primary'}
+                            ghost={!v.activeOnWb}
+                            style={{ marginTop: 8 }}
+                            icon={<PictureOutlined />}
+                            loading={
+                              applyMainMutation.isPending && applyMainMutation.variables === v.id
+                            }
+                            onClick={() => applyMainMutation.mutate(v.id)}
+                          >
+                            Поставить на главное фото
                           </Button>
                         </Tooltip>
                       )}

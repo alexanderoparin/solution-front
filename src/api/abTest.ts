@@ -109,4 +109,19 @@ export const abTestApi = {
     )
     return response.data
   },
+
+  /**
+   * Принудительно поставить вариант на главное фото WB (очередь apply-photo).
+   */
+  applyVariantAsMain: async (
+    testId: number,
+    variantId: number,
+    sellerId?: number,
+    cabinetId?: number,
+  ): Promise<AbTest> => {
+    const response = await apiClient.post<AbTest>(
+      `/advertising/ab-tests/${testId}/variants/${variantId}/apply-main${buildParams(sellerId, cabinetId)}`,
+    )
+    return response.data
+  },
 }
