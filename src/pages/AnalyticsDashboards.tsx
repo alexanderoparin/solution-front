@@ -716,6 +716,7 @@ export default function AnalyticsDashboards() {
                 loading={rankingsQuery.isLoading || articleCatalogLoading}
                 error={rankingsQuery.isError ? 'Не удалось загрузить рейтинги' : null}
                 moneySuffix={moneySuffix}
+                periods={periods}
               />
             </section>
           </>

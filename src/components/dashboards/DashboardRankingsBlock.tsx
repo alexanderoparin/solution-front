@@ -1,7 +1,7 @@
 import { useMemo, useState, type CSSProperties } from 'react'
 import { Segmented, Spin } from 'antd'
 import { Link } from 'react-router-dom'
-import type { DashboardRankingItem, DashboardRankingsResponse } from '../../types/analytics'
+import type { DashboardRankingItem, DashboardRankingsResponse, Period } from '../../types/analytics'
 import { colors, shadows, spacing } from '../../styles/analytics'
 
 interface DashboardRankingsBlockProps {
@@ -9,6 +9,8 @@ interface DashboardRankingsBlockProps {
   loading: boolean
   error: string | null
   moneySuffix?: string
+  /** Периоды дашборда: подписи «за период N» / «период N к периоду M». */
+  periods?: Period[]
 }
 
 type RankingVariant = 'orders' | 'growth' | 'decline'
@@ -37,7 +39,26 @@ export default function DashboardRankingsBlock({
   loading,
   error,
   moneySuffix = '₽',
+  periods = [],
 }: DashboardRankingsBlockProps) {
+  const sortedPeriods = useMemo(
+    () => [...periods].sort((a, b) => a.dateFrom.localeCompare(b.dateFrom) || a.id - b.id),
+    [periods],
+  )
+  const lastPeriod = sortedPeriods.length > 0 ? sortedPeriods[sortedPeriods.length - 1] : null
+  const prevPeriod = sortedPeriods.length >= 2 ? sortedPeriods[sortedPeriods.length - 2] : null
+
+  /** Топ по заказам — за последний период. */
+  const ordersSubtitle =
+    lastPeriod != null ? `За период ${lastPeriod.id}` : null
+  /** Рост/падение — последний к предыдущему (как на бэке). */
+  const changeSubtitle =
+    lastPeriod != null && prevPeriod != null
+      ? `Период ${lastPeriod.id} к периоду ${prevPeriod.id}`
+      : lastPeriod != null
+        ? `За период ${lastPeriod.id}`
+        : null
+
   if (loading) {
     return (
       <div style={{ display: 'flex', justifyContent: 'center', padding: spacing.xl }}>
@@ -54,18 +75,21 @@ export default function DashboardRankingsBlock({
     <div className="dashboard-rankings-grid">
       <RankingCard
         title="Топ товаров по заказам"
+        subtitle={ordersSubtitle}
         items={data?.topByOrders ?? []}
         moneySuffix={moneySuffix}
         variant="orders"
       />
       <RankingCard
         title="Товары с наибольшим ростом заказов"
+        subtitle={changeSubtitle}
         items={data?.topGrowth ?? []}
         moneySuffix={moneySuffix}
         variant="growth"
       />
       <RankingCard
         title="Товары с наибольшим падением заказов"
+        subtitle={changeSubtitle}
         items={data?.topDecline ?? []}
         moneySuffix={moneySuffix}
         variant="decline"
@@ -100,11 +124,13 @@ export default function DashboardRankingsBlock({
 
 function RankingCard({
   title,
+  subtitle,
   items,
   moneySuffix,
   variant,
 }: {
   title: string
+  subtitle: string | null
   items: DashboardRankingItem[]
   moneySuffix: string
   variant: RankingVariant
@@ -136,24 +162,38 @@ function RankingCard({
       <div
         style={{
           display: 'flex',
-          alignItems: 'center',
+          alignItems: 'flex-start',
           justifyContent: 'space-between',
           gap: 10,
           marginBottom: 12,
           minWidth: 0,
         }}
       >
-        <h3
-          style={{
-            margin: 0,
-            fontSize: 14,
-            fontWeight: 700,
-            color: '#141625',
-            minWidth: 0,
-          }}
-        >
-          {title}
-        </h3>
+        <div style={{ minWidth: 0 }}>
+          <h3
+            style={{
+              margin: 0,
+              fontSize: 14,
+              fontWeight: 700,
+              color: '#141625',
+            }}
+          >
+            {title}
+          </h3>
+          {subtitle ? (
+            <div
+              style={{
+                marginTop: 4,
+                fontSize: 12,
+                fontWeight: 500,
+                color: '#9CA0B3',
+                lineHeight: 1.3,
+              }}
+            >
+              {subtitle}
+            </div>
+          ) : null}
+        </div>
         {showSortToggle ? (
           <div className="dashboard-rankings-sort" style={{ flexShrink: 0 }}>
             <Segmented

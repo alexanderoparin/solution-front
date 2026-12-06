@@ -1,7 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Button, InputNumber, Modal, Radio, Select, Spin, Tooltip, message } from 'antd'
-import { EditOutlined, PauseCircleOutlined, PictureOutlined, PlayCircleOutlined } from '@ant-design/icons'
+import {
+  CheckCircleFilled,
+  EditOutlined,
+  PauseCircleOutlined,
+  PlayCircleOutlined,
+  StarFilled,
+} from '@ant-design/icons'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import Header from '../components/Header'
 import Breadcrumbs from '../components/Breadcrumbs'
@@ -463,22 +469,46 @@ export default function AbTestDetail() {
                         </Tooltip>
                       )}
                       {canApplyMain && (
-                        <Tooltip title="Сразу поставить это фото главным на карточке WB (в обход ротации)">
-                          <Button
-                            block
-                            size="small"
-                            type={v.activeOnWb ? 'default' : 'primary'}
-                            ghost={!v.activeOnWb}
-                            style={{ marginTop: 8 }}
-                            icon={<PictureOutlined />}
-                            loading={
-                              applyMainMutation.isPending && applyMainMutation.variables === v.id
-                            }
-                            onClick={() => applyMainMutation.mutate(v.id)}
+                        v.activeOnWb ? (
+                          <div
+                            style={{
+                              marginTop: 8,
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              gap: 6,
+                              height: 24,
+                              borderRadius: 6,
+                              background: colors.successLight,
+                              color: '#047857',
+                              fontSize: 12,
+                              fontWeight: 600,
+                            }}
                           >
-                            Поставить на главное фото
-                          </Button>
-                        </Tooltip>
+                            <CheckCircleFilled />
+                            Уже главное на WB
+                          </div>
+                        ) : (
+                          <Tooltip title="Сразу поставить это фото главным на карточке WB (в обход ротации)">
+                            <Button
+                              block
+                              size="small"
+                              type="primary"
+                              style={{
+                                marginTop: 8,
+                                fontWeight: 600,
+                                boxShadow: '0 2px 0 rgba(124, 58, 237, 0.2)',
+                              }}
+                              icon={<StarFilled />}
+                              loading={
+                                applyMainMutation.isPending && applyMainMutation.variables === v.id
+                              }
+                              onClick={() => applyMainMutation.mutate(v.id)}
+                            >
+                              На главное фото
+                            </Button>
+                          </Tooltip>
+                        )
                       )}
                       </div>
                     </div>
