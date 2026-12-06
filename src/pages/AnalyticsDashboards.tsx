@@ -7,6 +7,7 @@ import { useQueries, useQuery } from '@tanstack/react-query'
 import { analyticsApi } from '../api/analytics'
 import { cabinetsApi } from '../api/cabinets'
 import {
+  addPeriodBeforeEarliest,
   generateDefaultPeriods,
   sortAndRenumberPeriods,
   validatePeriods,
@@ -445,25 +446,8 @@ export default function AnalyticsDashboards() {
 
   const handleAddPeriod = () => {
     if (periods.length >= MAX_DASHBOARD_PERIODS) return
-    // Новый период — самый свежий (после последнего), после нумерации станет Период N (не 1).
-    const latest = periods.reduce(
-      (max, p) => (dayjs(p.dateTo).isAfter(max) ? dayjs(p.dateTo) : max),
-      dayjs(periods[0].dateTo)
-    )
-    const start = latest.add(1, 'day')
-    // По умолчанию новый период — 7 дней включительно.
-    const end = start.add(6, 'day')
-    setPeriods(
-      sortAndRenumberPeriods([
-        ...periods,
-        {
-          id: 0,
-          name: '',
-          dateFrom: start.format('YYYY-MM-DD'),
-          dateTo: end.format('YYYY-MM-DD'),
-        },
-      ])
-    )
+    // Новый период — 7 дней перед самым ранним; после нумерации слева (П1). Даты остальных без изменений.
+    setPeriods(addPeriodBeforeEarliest(periods))
   }
 
   const handleRemovePeriod = (periodId: number) => {

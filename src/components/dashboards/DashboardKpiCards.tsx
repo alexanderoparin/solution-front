@@ -183,10 +183,10 @@ function KpiCard({
   const tone = KPI_ICON_TONES[def.iconTone]
   const label = def.isMoney ? `${def.label}, ${moneySuffix}` : def.label
   /**
-   * Значение и дельта — по последнему периоду (vs предпоследний).
-   * Подпись всегда «к периоду N», где N — последний (при 5 периодах — к периоду 5).
+   * Значение — последний период; дельта — последний к предыдущему (П5 к П4).
+   * Подпись явно указывает базу сравнения: «к периоду 4».
    */
-  const lastPeriodLabel = prev ? `к периоду\u00A0${last.id}` : null
+  const compareToLabel = prev ? `к периоду\u00A0${prev.id}` : null
   const changeArrow = change == null ? '' : change >= 0 ? '↑ ' : '↓ '
 
   return (
@@ -239,12 +239,12 @@ function KpiCard({
               textOverflow: 'ellipsis',
             }}
           >
-            {change != null && lastPeriodLabel ? (
+            {change != null && compareToLabel ? (
               <>
                 <span style={{ color: changeColor, fontWeight: 700 }}>
                   {changeArrow}{formatChangePercent(change)}
                 </span>
-                <span style={{ color: colors.textMuted }}> {lastPeriodLabel}</span>
+                <span style={{ color: colors.textMuted }}> {compareToLabel}</span>
               </>
             ) : (
               <span style={{ color: colors.textMuted }}>—</span>

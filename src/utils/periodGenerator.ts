@@ -1,7 +1,10 @@
+import dayjs from 'dayjs'
 import type { Period } from '../types/analytics'
 
 const PERIOD_COUNT = 4
 const PERIOD_DAYS = 3
+/** Длина нового периода по умолчанию (включительно). */
+const DEFAULT_NEW_PERIOD_DAYS = 7
 
 /** Сравнение периодов по хронологии (ранний → свежий). */
 export function comparePeriodsChronologically(a: Period, b: Period): number {
@@ -38,6 +41,43 @@ export function allocatePeriodId(periods: Period[], maxCount: number): number {
     if (!used.has(id)) return id
   }
   return periods.length + 1
+}
+
+/**
+ * Новый период сразу перед самым ранним из уже выбранных.
+ * Длина — dayCount дней включительно (по умолчанию 7).
+ * После {@link sortAndRenumberPeriods} станет Периодом 1 (слева).
+ */
+export function createPeriodBeforeEarliest(
+  periods: Period[],
+  dayCount: number = DEFAULT_NEW_PERIOD_DAYS,
+): Period {
+  const earliestFrom =
+    periods.length === 0
+      ? dayjs().subtract(1, 'day')
+      : periods.reduce((min, period) => {
+          const from = dayjs(period.dateFrom)
+          return from.isBefore(min) ? from : min
+        }, dayjs(periods[0].dateFrom))
+
+  const dateTo = earliestFrom.subtract(1, 'day')
+  const dateFrom = dateTo.subtract(dayCount - 1, 'day')
+  return {
+    id: 0,
+    name: '',
+    dateFrom: dateFrom.format('YYYY-MM-DD'),
+    dateTo: dateTo.format('YYYY-MM-DD'),
+  }
+}
+
+/**
+ * Добавляет период слева по времени: даты существующих не меняются, нумерация 1..N.
+ */
+export function addPeriodBeforeEarliest(
+  periods: Period[],
+  dayCount: number = DEFAULT_NEW_PERIOD_DAYS,
+): Period[] {
+  return sortAndRenumberPeriods([...periods, createPeriodBeforeEarliest(periods, dayCount)])
 }
 
 /**

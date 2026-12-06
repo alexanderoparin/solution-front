@@ -8,7 +8,12 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { analyticsApi } from '../api/analytics'
 import { userApi } from '../api/user'
 import { cabinetsApi } from '../api/cabinets'
-import { generateDefaultPeriods, validatePeriods } from '../utils/periodGenerator'
+import {
+  addPeriodBeforeEarliest,
+  generateDefaultPeriods,
+  sortAndRenumberPeriods,
+  validatePeriods,
+} from '../utils/periodGenerator'
 import { analyticsRequestQueue } from '../utils/requestQueue'
 import {
   analyticsSharedKeys,
@@ -319,47 +324,13 @@ export default function AnalyticsSummary() {
 
   const handleAddPeriod = () => {
     if (periods.length >= maxPeriods) return
-    
-    // Находим самую раннюю дату начала среди всех периодов
-    const earliestDate = periods.reduce((earliest, period) => {
-      const periodDate = dayjs(period.dateFrom)
-      return periodDate.isBefore(earliest) ? periodDate : earliest
-    }, dayjs(periods[0].dateFrom))
-    
-    // Создаем новый период на 3 дня раньше самого раннего
-    const newPeriodEnd = earliestDate.subtract(1, 'day')
-    const newPeriodStart = newPeriodEnd.subtract(2, 'day')
-    
-    const newPeriod: Period = {
-      id: Math.max(...periods.map(p => p.id)) + 1,
-      name: `период №${periods.length + 1}`,
-      dateFrom: newPeriodStart.format('YYYY-MM-DD'),
-      dateTo: newPeriodEnd.format('YYYY-MM-DD')
-    }
-    
-    const updatedPeriods = [...periods, newPeriod]
-    // Пересчитываем id и name для всех периодов
-    const renumberedPeriods = updatedPeriods.map((period, index) => ({
-      ...period,
-      id: index + 1,
-      name: `период №${index + 1}`
-    }))
-    
-    setPeriods(renumberedPeriods)
+    // 7 дней перед самым ранним → слева П1; даты остальных без изменений.
+    setPeriods(addPeriodBeforeEarliest(periods))
   }
 
   const handleRemovePeriod = (periodId: number) => {
     if (periods.length <= 2) return
-    
-    const updatedPeriods = periods.filter(period => period.id !== periodId)
-    // Пересчитываем id и name для оставшихся периодов
-    const renumberedPeriods = updatedPeriods.map((period, index) => ({
-      ...period,
-      id: index + 1,
-      name: `период №${index + 1}`
-    }))
-    
-    setPeriods(renumberedPeriods)
+    setPeriods(sortAndRenumberPeriods(periods.filter((period) => period.id !== periodId)))
   }
   
   const [summary, setSummary] = useState<SummaryResponse | null>(null)
@@ -1230,7 +1201,7 @@ export default function AnalyticsSummary() {
           <div className="summary-periods-row" style={{ display: 'flex', justifyContent: 'center', gap: '32px', flexWrap: 'wrap', alignItems: 'flex-start' }}>
           {visiblePeriods.map((period) => (
             <PeriodItem
-              key={period.id}
+              key={`${period.dateFrom}_${period.dateTo}`}
               period={period}
               periodsCount={visiblePeriods.length}
               onPeriodChange={handlePeriodChange}

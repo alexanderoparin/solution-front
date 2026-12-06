@@ -43,7 +43,8 @@ export default function DashboardPeriodCards({
       >
         {periods.map((period) => (
           <PeriodCard
-            key={period.id}
+            /* Ключ по датам: при добавлении слева id пересчитывается, даты старых не должны «сбиваться». */
+            key={`${period.dateFrom}_${period.dateTo}`}
             period={period}
             canRemove={periods.length > 1}
             onPeriodChange={onPeriodChange}
