@@ -194,16 +194,27 @@ export function periodBgColorById(periodId: number): string {
 /**
  * Основное значение KPI. Валюта только в заголовке карточки — сюда суффикс не добавляем.
  */
+/** Сколько знаков после запятой у основного значения KPI. CPC часто < 1 ₽ — целое округление даёт 0. */
+function kpiFractionDigits(def: KpiMetricDef): number {
+  if (def.isPercent) return 1
+  if (def.key === 'cpc') return 2
+  return 0
+}
+
 export function formatKpiValue(
   value: number | null | undefined,
   def: KpiMetricDef
 ): string {
   if (value == null || Number.isNaN(Number(value))) return '—'
   const num = Number(value)
+  const digits = kpiFractionDigits(def)
   if (def.isPercent) {
-    return `${num.toLocaleString('ru-RU', { maximumFractionDigits: 1, minimumFractionDigits: 0 })}%`
+    return `${num.toLocaleString('ru-RU', { maximumFractionDigits: digits, minimumFractionDigits: 0 })}%`
   }
-  return num.toLocaleString('ru-RU', { maximumFractionDigits: 0 })
+  return num.toLocaleString('ru-RU', {
+    maximumFractionDigits: digits,
+    minimumFractionDigits: def.key === 'cpc' ? 2 : 0,
+  })
 }
 
 /** Компактное значение под sparkline (без длинного суффикса). */
@@ -222,7 +233,11 @@ export function formatKpiSparkValue(
   if (Math.abs(num) >= 10_000) {
     return `${(num / 1_000).toLocaleString('ru-RU', { maximumFractionDigits: 1 })}K`
   }
-  return num.toLocaleString('ru-RU', { maximumFractionDigits: def.isMoney ? 0 : 0 })
+  const digits = def.key === 'cpc' ? 2 : 0
+  return num.toLocaleString('ru-RU', {
+    maximumFractionDigits: digits,
+    minimumFractionDigits: digits,
+  })
 }
 
 export function formatChangePercent(change: number | null): string {

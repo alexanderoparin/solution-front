@@ -111,7 +111,7 @@ export const abTestApi = {
   },
 
   /**
-   * Принудительно поставить вариант на главное фото WB (очередь apply-photo).
+   * Завершить тест и поставить вариант на главное фото WB.
    */
   applyVariantAsMain: async (
     testId: number,
