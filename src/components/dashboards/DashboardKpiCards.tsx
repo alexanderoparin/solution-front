@@ -218,7 +218,7 @@ function KpiCard({
       </div>
 
       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-        <div style={{ flex: '1 1 48%', minWidth: 0 }}>
+        <div style={{ flex: '1 1 42%', minWidth: 0 }}>
           <div
             style={{
               fontSize: 20,
@@ -229,31 +229,10 @@ function KpiCard({
           >
             {formatKpiValue(value == null ? null : Number(value), def)}
           </div>
-          <div
-            style={{
-              fontSize: 11,
-              lineHeight: 1.2,
-              marginTop: 2,
-              whiteSpace: 'nowrap',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-            }}
-          >
-            {change != null && compareToLabel ? (
-              <>
-                <span style={{ color: changeColor, fontWeight: 700 }}>
-                  {changeArrow}{formatChangePercent(change)}
-                </span>
-                <span style={{ color: colors.textMuted }}> {compareToLabel}</span>
-              </>
-            ) : (
-              <span style={{ color: colors.textMuted }}>—</span>
-            )}
-          </div>
         </div>
-        <div style={{ flex: '1 1 52%', minWidth: 88, height: 44 }}>
+        <div style={{ flex: '1 1 58%', minWidth: 72, height: 28 }}>
           <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={sparkData} margin={{ top: 2, right: 2, left: 0, bottom: 0 }}>
+            <AreaChart data={sparkData} margin={{ top: 1, right: 1, left: 0, bottom: 0 }}>
               <defs>
                 <linearGradient id={`kpi-spark-${def.key}`} x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stopColor={tone.fg} stopOpacity={0.3} />
@@ -287,6 +266,26 @@ function KpiCard({
             </AreaChart>
           </ResponsiveContainer>
         </div>
+      </div>
+
+      <div
+        style={{
+          fontSize: 11,
+          lineHeight: 1.25,
+          whiteSpace: 'nowrap',
+        }}
+      >
+        {change != null && compareToLabel ? (
+          <>
+            <span style={{ color: changeColor, fontWeight: 700 }}>
+              {changeArrow}
+              {formatChangePercent(change)}
+            </span>
+            <span style={{ color: colors.textMuted }}> {compareToLabel}</span>
+          </>
+        ) : (
+          <span style={{ color: colors.textMuted }}>—</span>
+        )}
       </div>
 
       <div

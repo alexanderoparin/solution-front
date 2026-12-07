@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState, useCallback, useMemo } from 'react'
+import { useEffect, useLayoutEffect, useState, useCallback, useMemo, useRef } from 'react'
 import { DatePicker, Spin, Tooltip, Popover, Button, Input, Checkbox, message } from 'antd'
 import { InfoCircleOutlined, PlusOutlined, DeleteOutlined, CaretRightOutlined, CaretDownOutlined, FilterOutlined, SearchOutlined, SyncOutlined } from '@ant-design/icons'
 import dayjs, { type Dayjs } from 'dayjs'
@@ -361,10 +361,21 @@ export default function AnalyticsSummary() {
   const [onlyPriority, setOnlyPriority] = useState(false)
   const [onlyInAdvertising, setOnlyInAdvertising] = useState(false)
   const [originalArticles, setOriginalArticles] = useState<ArticleSummary[]>([])
+  /** Фильтр из localStorage применён к текущему каталогу — можно писать LS и грузить сводную. */
+  const [filterHydrated, setFilterHydrated] = useState(false)
+  const summaryRequestIdRef = useRef(0)
+  /** Стабильный ключ выборки — Set в deps эффекта иначе легко пропустить обновление/сломать гонки. */
+  const excludedNmIdsKey = useMemo(
+    () => Array.from(excludedNmIds).sort((a, b) => a - b).join(','),
+    [excludedNmIds],
+  )
+  const excludedNmIdsKeyRef = useRef(excludedNmIdsKey)
+  excludedNmIdsKeyRef.current = excludedNmIdsKey
 
   // 1) Список артикулов — отдельный лёгкий эндпоинт (только справочная информация для фильтра)
   const loadArticles = useCallback(async () => {
     if (isAdmin && selectedSellerId === undefined) return
+    setFilterHydrated(false)
     setArticleCatalogLoading(true)
     try {
       const list = await analyticsApi.getArticleList(
@@ -389,6 +400,7 @@ export default function AnalyticsSummary() {
       setLoading(false)
       return
     }
+    const requestId = ++summaryRequestIdRef.current
     try {
       setLoading(true)
       setError(null)
@@ -402,14 +414,22 @@ export default function AnalyticsSummary() {
         onlyPriority: onlyPriority || undefined,
         onlyInAdvertising: onlyInAdvertising || undefined,
       })
+      if (requestId !== summaryRequestIdRef.current) {
+        return
+      }
       setSummary(data)
       setMetricGroups(new Map())
       setExpandedMetrics(new Set())
       setLoadingMetrics(new Set())
     } catch (err: any) {
+      if (requestId !== summaryRequestIdRef.current) {
+        return
+      }
       setError(err.response?.data?.message || 'Ошибка при загрузке данных')
     } finally {
-      setLoading(false)
+      if (requestId === summaryRequestIdRef.current) {
+        setLoading(false)
+      }
     }
   }, [excludedNmIds, visiblePeriods, selectedSellerId, selectedCabinetId, onlyWithPhoto, onlyPriority, onlyInAdvertising, isAdmin])
 
@@ -541,23 +561,12 @@ export default function AnalyticsSummary() {
     void loadArticles()
   }, [isAdmin, selectedSellerId, selectedCabinetId, onlyWithPhoto, onlyPriority, onlyInAdvertising, loadArticles])
 
-  // Сводная — после завершения загрузки справочника артикулов (в т.ч. пустого каталога)
-  useEffect(() => {
-    if (isAdmin && selectedSellerId === undefined) return
-    if (articleCatalogLoading) return
-    void loadSummary()
-  }, [
-    loadSummary,
-    articleCatalogLoading,
-    excludedNmIds,
-    selectedCabinetId,
-    selectedSellerId,
-    isAdmin,
-  ])
-
-  // Синхронизация с «Товарами»: общий список включённых nmId или режим «ничего не выбрано»
-  useEffect(() => {
-    if (selectedCabinetId == null || originalArticles.length === 0) return
+  // Гидрация фильтра из LS до записи и до сводной — иначе пустой excluded перетирает выборку и уезжает «полная» стата.
+  useLayoutEffect(() => {
+    if (selectedCabinetId == null || originalArticles.length === 0) {
+      setFilterHydrated(originalArticles.length === 0 && !articleCatalogLoading)
+      return
+    }
     const exKey = excludedNmIdsStorageKey(selectedCabinetId, selectedSellerId)
     const cabinetExcludedRaw = exKey ? localStorage.getItem(exKey) : null
     const cabinetExcludedEmpty =
@@ -567,38 +576,59 @@ export default function AnalyticsSummary() {
       if (cabinetExcludedEmpty) {
         writeSharedFilterToNone(selectedCabinetId, false)
         setExcludedNmIds(new Set())
-        return
+      } else {
+        setExcludedNmIds(new Set(originalArticles.map((a) => a.nmId)))
       }
-      setExcludedNmIds(new Set(originalArticles.map((a) => a.nmId)))
+      setFilterHydrated(true)
       return
     }
     try {
       const raw = localStorage.getItem(analyticsSharedKeys.selectedNmIds(selectedCabinetId))
       if (raw == null) {
         setExcludedNmIds(new Set())
+        setFilterHydrated(true)
         return
       }
       const included = JSON.parse(raw) as number[]
-      if (!Array.isArray(included)) return
-      if (included.length === 0) {
+      if (!Array.isArray(included) || included.length === 0) {
         setExcludedNmIds(new Set())
+        setFilterHydrated(true)
         return
       }
       const articleIdSet = new Set(originalArticles.map((a) => a.nmId))
-      const hasOverlap = included.some((id) => articleIdSet.has(id))
-      if (!hasOverlap) {
+      if (!included.some((id) => articleIdSet.has(id))) {
         setExcludedNmIds(new Set())
+        setFilterHydrated(true)
         return
       }
-      const excluded = new Set(originalArticles.filter((a) => !included.includes(a.nmId)).map((a) => a.nmId))
-      setExcludedNmIds(excluded)
+      setExcludedNmIds(
+        new Set(originalArticles.filter((a) => !included.includes(a.nmId)).map((a) => a.nmId)),
+      )
+      setFilterHydrated(true)
     } catch {
       setExcludedNmIds(new Set())
+      setFilterHydrated(true)
     }
-  }, [selectedCabinetId, originalArticles])
+  }, [selectedCabinetId, originalArticles, selectedSellerId, articleCatalogLoading])
+
+  // Сводная — только после гидрации фильтра (галочки предмета/выборки уже применены)
+  useEffect(() => {
+    if (isAdmin && selectedSellerId === undefined) return
+    if (articleCatalogLoading || !filterHydrated) return
+    void loadSummary()
+  }, [
+    loadSummary,
+    articleCatalogLoading,
+    filterHydrated,
+    excludedNmIdsKey,
+    selectedCabinetId,
+    selectedSellerId,
+    isAdmin,
+  ])
 
   // Сохраняем фильтр артикулов в localStorage при изменении (и в общий ключ для Товаров)
   useEffect(() => {
+    if (!filterHydrated) return
     const exKey = excludedNmIdsStorageKey(selectedCabinetId, selectedSellerId)
     if (exKey) {
       try {
@@ -617,17 +647,16 @@ export default function AnalyticsSummary() {
         /* ignore */
       }
     }
-  }, [excludedNmIds, selectedSellerId, selectedCabinetId, originalArticles])
+  }, [excludedNmIds, excludedNmIdsKey, selectedSellerId, selectedCabinetId, originalArticles, filterHydrated])
 
   const loadMetricGroup = async (metricName: string) => {
     if (metricGroups.has(metricName)) {
-      return // Уже загружено
+      return // Уже загружено для текущей выборки (сбрасывается при смене фильтра)
     }
 
-    // Помечаем метрику как загружаемую
+    const filterKeyAtStart = excludedNmIdsKeyRef.current
     setLoadingMetrics(prev => new Set(prev).add(metricName))
 
-    // Добавляем запрос в очередь для ограничения параллелизма
     try {
       const excludedArray = Array.from(excludedNmIds)
       const data = await analyticsRequestQueue.add(() =>
@@ -641,10 +670,13 @@ export default function AnalyticsSummary() {
           onlyInAdvertising: onlyInAdvertising || undefined,
         })
       )
+      // Пока грузили детализацию — сменили предмет/галочки: ответ устарел
+      if (filterKeyAtStart !== excludedNmIdsKeyRef.current) {
+        return
+      }
       setMetricGroups(prev => new Map(prev).set(metricName, data))
     } catch (err: any) {
       console.error(`Ошибка при загрузке метрики ${metricName}:`, err)
-      // Удаляем метрику из expandedMetrics при ошибке
       setExpandedMetrics(prev => {
         const newSet = new Set(prev)
         newSet.delete(metricName)
