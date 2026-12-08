@@ -60,8 +60,8 @@ function useIsNarrow(maxWidthPx = 900): boolean {
 interface PeriodItemProps {
   period: Period
   periodsCount: number
-  onPeriodChange: (periodId: number, dates: [Dayjs | null, Dayjs | null] | null) => void
-  onRemovePeriod: (periodId: number) => void
+  onPeriodChange: (periodUid: string, dates: [Dayjs | null, Dayjs | null] | null) => void
+  onRemovePeriod: (periodUid: string) => void
   datePickerTourId?: string
 }
 
@@ -101,7 +101,7 @@ function PeriodItem({ period, periodsCount, onPeriodChange, onRemovePeriod, date
           <button
             type="button"
             className="summary-period-item-remove"
-            onClick={() => onRemovePeriod(period.id)}
+            onClick={() => onRemovePeriod(period.uid)}
             aria-label="Удалить период"
             style={{
               position: 'absolute',
@@ -148,7 +148,7 @@ function PeriodItem({ period, periodsCount, onPeriodChange, onRemovePeriod, date
         value={[dayjs(period.dateFrom), dayjs(period.dateTo)]}
         onChange={(dates) => {
           if (dates && dates[0] && dates[1]) {
-            onPeriodChange(period.id, dates)
+            onPeriodChange(period.uid, dates)
             setPickerOpen(false)
           }
         }}
@@ -283,7 +283,8 @@ export default function AnalyticsSummary() {
       try {
         const parsed = JSON.parse(saved) as Period[]
         if (validatePeriods(parsed)) {
-          return parsed
+          // sortAndRenumberPeriods также проставляет uid старым записям без него
+          return sortAndRenumberPeriods(parsed)
         }
       } catch {
         // Если не удалось распарсить, используем дефолтные
@@ -296,7 +297,7 @@ export default function AnalyticsSummary() {
   const maxPeriods = isNarrow ? 4 : 5
   const visiblePeriods = useMemo(() => periods.slice(0, maxPeriods), [periods, maxPeriods])
 
-  const handlePeriodChange = (periodId: number, dates: [Dayjs | null, Dayjs | null] | null) => {
+  const handlePeriodChange = (periodUid: string, dates: [Dayjs | null, Dayjs | null] | null) => {
     if (!dates || !dates[0] || !dates[1]) return
     
     let dateFrom = dates[0]
@@ -308,18 +309,19 @@ export default function AnalyticsSummary() {
       dateFrom = dateTo
     }
     
-    const updatedPeriods = periods.map(period => {
-      if (period.id === periodId) {
-        return {
-          ...period,
-          dateFrom: dateFrom.format('YYYY-MM-DD'),
-          dateTo: dateTo.format('YYYY-MM-DD')
-        }
-      }
-      return period
-    })
-    
-    setPeriods(updatedPeriods)
+    setPeriods((prev) =>
+      sortAndRenumberPeriods(
+        prev.map((period) =>
+          period.uid === periodUid
+            ? {
+                ...period,
+                dateFrom: dateFrom.format('YYYY-MM-DD'),
+                dateTo: dateTo.format('YYYY-MM-DD'),
+              }
+            : period
+        )
+      )
+    )
   }
 
   const handleAddPeriod = () => {
@@ -328,9 +330,9 @@ export default function AnalyticsSummary() {
     setPeriods(addPeriodBeforeEarliest(periods))
   }
 
-  const handleRemovePeriod = (periodId: number) => {
+  const handleRemovePeriod = (periodUid: string) => {
     if (periods.length <= 2) return
-    setPeriods(sortAndRenumberPeriods(periods.filter((period) => period.id !== periodId)))
+    setPeriods(sortAndRenumberPeriods(periods.filter((period) => period.uid !== periodUid)))
   }
   
   const [summary, setSummary] = useState<SummaryResponse | null>(null)
@@ -1233,7 +1235,7 @@ export default function AnalyticsSummary() {
           <div className="summary-periods-row" style={{ display: 'flex', justifyContent: 'center', gap: '32px', flexWrap: 'wrap', alignItems: 'flex-start' }}>
           {visiblePeriods.map((period) => (
             <PeriodItem
-              key={`${period.dateFrom}_${period.dateTo}`}
+              key={period.uid}
               period={period}
               periodsCount={visiblePeriods.length}
               onPeriodChange={handlePeriodChange}

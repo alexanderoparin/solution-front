@@ -6,6 +6,26 @@ const PERIOD_DAYS = 3
 /** Длина нового периода по умолчанию (включительно). */
 const DEFAULT_NEW_PERIOD_DAYS = 7
 
+/**
+ * Стабильный uid периода для React-ключей и идентификации в UI.
+ */
+export function createPeriodUid(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID()
+  }
+  return `p_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`
+}
+
+/**
+ * Гарантирует uid у каждого периода (для старых записей в localStorage).
+ */
+export function ensurePeriodUid(period: Omit<Period, 'uid'> & { uid?: string }): Period {
+  if (period.uid) {
+    return period as Period
+  }
+  return { ...period, uid: createPeriodUid() }
+}
+
 /** Сравнение периодов по хронологии (ранний → свежий). */
 export function comparePeriodsChronologically(a: Period, b: Period): number {
   const fromCmp = a.dateFrom.localeCompare(b.dateFrom)
@@ -23,10 +43,11 @@ export function sortPeriodsChronologically(periods: Period[]): Period[] {
 /**
  * Сортировка по хронологии и нумерация 1..N.
  * Период 1 — самый ранний; цвет везде берётся от этого номера.
+ * uid сохраняется (или создаётся, если отсутствует).
  */
 export function sortAndRenumberPeriods(periods: Period[]): Period[] {
   return sortPeriodsChronologically(periods).map((period, index) => ({
-    ...period,
+    ...ensurePeriodUid(period),
     id: index + 1,
     name: `период №${index + 1}`,
   }))
@@ -64,6 +85,7 @@ export function createPeriodBeforeEarliest(
   const dateFrom = dateTo.subtract(dayCount - 1, 'day')
   return {
     id: 0,
+    uid: createPeriodUid(),
     name: '',
     dateFrom: dateFrom.format('YYYY-MM-DD'),
     dateTo: dateTo.format('YYYY-MM-DD'),
@@ -82,9 +104,10 @@ export function addPeriodBeforeEarliest(
 
 /**
  * Нормализация из localStorage: порядок по датам; если нумерация «наоборот» — перенумеровать.
+ * Всегда проставляет uid, если его ещё нет.
  */
 export function normalizeLoadedPeriods(periods: Period[]): Period[] {
-  const sorted = sortPeriodsChronologically(periods)
+  const sorted = sortPeriodsChronologically(periods).map(ensurePeriodUid)
   if (sorted.length < 2) return sorted
   const earliestId = sorted[0].id
   const latestId = sorted[sorted.length - 1].id
@@ -117,6 +140,7 @@ export function generateDefaultPeriods(): Period[] {
 
     periods.push({
       id: 0,
+      uid: createPeriodUid(),
       name: '',
       dateFrom: formatDate(periodStart),
       dateTo: formatDate(periodEnd),

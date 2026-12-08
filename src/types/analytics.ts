@@ -4,6 +4,11 @@ export type { BidderStatus } from '../utils/bidderStatus'
 
 export interface Period {
   id: number
+  /**
+   * Стабильный ключ UI: не меняется при перенумерации и смене дат.
+   * Нужен, чтобы React не путал карточки при совпадении диапазонов.
+   */
+  uid: string
   name: string
   dateFrom: string
   dateTo: string

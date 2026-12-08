@@ -132,6 +132,7 @@ const ARTICLE_BASE: Record<string, Record<BaseMetricKey, readonly number[]>> = {
 function generateDemoSummaryPeriods(): Period[] {
   return DEMO_SUMMARY_WEEKS.slice(1).map((week, index) => ({
     id: index + 1,
+    uid: `demo-summary-period-${index + 1}`,
     name: `период №${index + 1}`,
     dateFrom: week.dateFrom,
     dateTo: week.dateTo,
@@ -283,8 +284,8 @@ function PeriodPicker({
 }: {
   period: Period
   periodsCount: number
-  onPeriodChange: (periodId: number, dates: [Dayjs, Dayjs]) => void
-  onRemovePeriod: (periodId: number) => void
+  onPeriodChange: (periodUid: string, dates: [Dayjs, Dayjs]) => void
+  onRemovePeriod: (periodUid: string) => void
   datePickerTourId?: string
 }) {
   const [isHovered, setIsHovered] = useState(false)
@@ -308,7 +309,7 @@ function PeriodPicker({
         value={[dayjs(period.dateFrom), dayjs(period.dateTo)]}
         onChange={(dates) => {
           if (dates?.[0] != null && dates[1] != null) {
-            onPeriodChange(period.id, [dates[0], dates[1]])
+            onPeriodChange(period.uid, [dates[0], dates[1]])
           }
         }}
         allowClear={false}
@@ -319,7 +320,7 @@ function PeriodPicker({
         <Tooltip title="Удалить период">
           <button
             type="button"
-            onClick={() => onRemovePeriod(period.id)}
+            onClick={() => onRemovePeriod(period.uid)}
             style={{
               position: 'absolute',
               top: -8,
@@ -387,7 +388,7 @@ export default function DemoAnalyticsSummary() {
     )
   }, [search])
 
-  const handlePeriodChange = (periodId: number, dates: [Dayjs, Dayjs]) => {
+  const handlePeriodChange = (periodUid: string, dates: [Dayjs, Dayjs]) => {
     let dateFrom = dates[0]
     let dateTo = dates[1]
     if (dateFrom.isAfter(dateTo)) {
@@ -395,7 +396,7 @@ export default function DemoAnalyticsSummary() {
     }
     setPeriods((prev) =>
       prev.map((period) =>
-        period.id === periodId
+        period.uid === periodUid
           ? { ...period, dateFrom: dateFrom.format('YYYY-MM-DD'), dateTo: dateTo.format('YYYY-MM-DD') }
           : period,
       ),
@@ -416,6 +417,7 @@ export default function DemoAnalyticsSummary() {
     const next = [
       {
         id: 0,
+        uid: `demo-summary-period-${Date.now()}`,
         name: `период №${periods.length + 1}`,
         dateFrom: newStart.format('YYYY-MM-DD'),
         dateTo: newEnd.format('YYYY-MM-DD'),
@@ -425,13 +427,13 @@ export default function DemoAnalyticsSummary() {
     setPeriods(next.map((period, index) => ({ ...period, id: index + 1, name: `период №${index + 1}` })))
   }
 
-  const handleRemovePeriod = (periodId: number) => {
+  const handleRemovePeriod = (periodUid: string) => {
     if (periods.length <= 2) {
       return
     }
     setPeriods(
       periods
-        .filter((period) => period.id !== periodId)
+        .filter((period) => period.uid !== periodUid)
         .map((period, index) => ({ ...period, id: index + 1, name: `период №${index + 1}` })),
     )
   }

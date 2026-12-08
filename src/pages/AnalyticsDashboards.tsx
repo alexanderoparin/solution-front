@@ -429,14 +429,14 @@ export default function AnalyticsDashboards() {
     enabled: queriesEnabled && stockNmId != null,
   })
 
-  const handlePeriodChange = (periodId: number, dates: [Dayjs, Dayjs]) => {
+  const handlePeriodChange = (periodUid: string, dates: [Dayjs, Dayjs]) => {
     let dateFrom = dates[0]
     let dateTo = dates[1]
     if (dateFrom.isAfter(dateTo)) dateFrom = dateTo
     setPeriods((prev) =>
       sortAndRenumberPeriods(
         prev.map((p) =>
-          p.id === periodId
+          p.uid === periodUid
             ? { ...p, dateFrom: dateFrom.format('YYYY-MM-DD'), dateTo: dateTo.format('YYYY-MM-DD') }
             : p
         )
@@ -450,9 +450,9 @@ export default function AnalyticsDashboards() {
     setPeriods(addPeriodBeforeEarliest(periods))
   }
 
-  const handleRemovePeriod = (periodId: number) => {
+  const handleRemovePeriod = (periodUid: string) => {
     if (periods.length <= 1) return
-    setPeriods(sortAndRenumberPeriods(periods.filter((p) => p.id !== periodId)))
+    setPeriods(sortAndRenumberPeriods(periods.filter((p) => p.uid !== periodUid)))
   }
 
   const selectedCount = originalArticles.filter((a) => !excludedNmIds.has(a.nmId)).length

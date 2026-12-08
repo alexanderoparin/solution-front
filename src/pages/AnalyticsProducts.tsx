@@ -55,6 +55,7 @@ function getLast7DaysPeriod(): Period {
   const dateFrom = yesterday.subtract(6, 'day')
   return {
     id: 1,
+    uid: 'products-last-7-days',
     name: '7 дней',
     dateFrom: dateFrom.format('YYYY-MM-DD'),
     dateTo: yesterday.format('YYYY-MM-DD'),

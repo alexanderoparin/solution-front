@@ -13,8 +13,8 @@ import {
 
 interface DashboardPeriodCardsProps {
   periods: Period[]
-  onPeriodChange: (periodId: number, dates: [Dayjs, Dayjs]) => void
-  onRemovePeriod: (periodId: number) => void
+  onPeriodChange: (periodUid: string, dates: [Dayjs, Dayjs]) => void
+  onRemovePeriod: (periodUid: string) => void
   onAddPeriod: () => void
 }
 
@@ -43,8 +43,8 @@ export default function DashboardPeriodCards({
       >
         {periods.map((period) => (
           <PeriodCard
-            /* Ключ по датам: при добавлении слева id пересчитывается, даты старых не должны «сбиваться». */
-            key={`${period.dateFrom}_${period.dateTo}`}
+            /* Стабильный uid: id перенумеровывается, даты могут совпадать — ключ по датам ломал список. */
+            key={period.uid}
             period={period}
             canRemove={periods.length > 1}
             onPeriodChange={onPeriodChange}
@@ -121,8 +121,8 @@ function PeriodCard({
 }: {
   period: Period
   canRemove: boolean
-  onPeriodChange: (periodId: number, dates: [Dayjs, Dayjs]) => void
-  onRemovePeriod: (periodId: number) => void
+  onPeriodChange: (periodUid: string, dates: [Dayjs, Dayjs]) => void
+  onRemovePeriod: (periodUid: string) => void
 }) {
   const [pickerOpen, setPickerOpen] = useState(false)
   const accent = periodColorById(period.id)
@@ -178,7 +178,7 @@ function PeriodCard({
           <Tooltip title="Удалить период">
             <button
               type="button"
-              onClick={() => onRemovePeriod(period.id)}
+              onClick={() => onRemovePeriod(period.uid)}
               aria-label="Удалить период"
               style={{
                 border: 'none',
@@ -228,7 +228,7 @@ function PeriodCard({
         value={[dayjs(period.dateFrom), dayjs(period.dateTo)]}
         onChange={(dates) => {
           if (dates?.[0] && dates?.[1]) {
-            onPeriodChange(period.id, [dates[0], dates[1]])
+            onPeriodChange(period.uid, [dates[0], dates[1]])
             setPickerOpen(false)
           }
         }}
