@@ -76,19 +76,17 @@ function rawKey(metricKey: MetricKey): string {
 function formatMetricValue(metricKey: string, value: number | null, moneySuffix: string): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return '—'
 
-  if (
-    metricKey.includes('conversion') ||
-    metricKey === 'ctr' ||
-    metricKey === 'drr'
-  ) {
+  // Ключи camelCase (orderConversion) — сравнение без учёта регистра.
+  const key = metricKey.toLowerCase()
+  if (key.includes('conversion') || key === 'ctr' || key === 'drr') {
     return `${value.toFixed(2)}%`
   }
 
   if (
-    metricKey.includes('Amount') ||
-    metricKey === 'costs' ||
-    metricKey === 'cpc' ||
-    metricKey === 'cpo'
+    key.includes('amount') ||
+    key === 'costs' ||
+    key === 'cpc' ||
+    key === 'cpo'
   ) {
     return `${value.toLocaleString('ru-RU', {
       minimumFractionDigits: 2,

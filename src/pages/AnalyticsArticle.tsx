@@ -907,6 +907,7 @@ export default function AnalyticsArticle() {
     absolutePercentPoints?: boolean
   ): number | null => {
     if (value1 === null || value2 === null) return null
+    if (!Number.isFinite(value1) || !Number.isFinite(value2)) return null
 
     if (absolutePercentPoints) {
       // Значения уже в процентах — разница в процентных пунктах (например 10,35 − 8,94 = +1,41)
@@ -915,8 +916,6 @@ export default function AnalyticsArticle() {
       return diff
     }
 
-    if (value1 === 0) return null
-
     let v1 = value1
     let v2 = value2
     if (roundToDecimals !== undefined) {
@@ -924,10 +923,12 @@ export default function AnalyticsArticle() {
       v1 = Math.round(value1 * multiplier) / multiplier
       v2 = Math.round(value2 * multiplier) / multiplier
     }
+    // База 0 (или округлилась до 0,00) — процентный рост не определён (иначе +Infinity%).
+    if (v1 === 0) return null
     const absDiff = Math.abs(v2 - v1)
     if (absDiff < 0.001) return null
     const diff = ((v2 - v1) / v1) * 100
-    if (Math.abs(diff) < 0.01) return null
+    if (!Number.isFinite(diff) || Math.abs(diff) < 0.01) return null
     return diff
   }
 
