@@ -54,6 +54,30 @@ export function sortAndRenumberPeriods(periods: Period[]): Period[] {
 }
 
 /**
+ * Нормализация state периодов: уникальные uid, лимит maxCount, нумерация 1..N.
+ * Защита от дублей uid (ломают React-ключи) и разрастания списка сверх лимита.
+ */
+export function normalizePeriodsState(
+  periods: Period[],
+  maxCount: number = Number.POSITIVE_INFINITY,
+): Period[] {
+  const seenUids = new Set<string>()
+  const unique: Period[] = []
+  for (const period of periods) {
+    const withUid = ensurePeriodUid(period)
+    let uid = withUid.uid
+    if (seenUids.has(uid)) {
+      uid = createPeriodUid()
+    }
+    seenUids.add(uid)
+    unique.push(uid === withUid.uid ? withUid : { ...withUid, uid })
+  }
+  const limited =
+    Number.isFinite(maxCount) && maxCount > 0 ? unique.slice(0, maxCount) : unique
+  return sortAndRenumberPeriods(limited)
+}
+
+/**
  * Свободный номер периода 1..maxCount (для добавления без перекраски остальных).
  */
 export function allocatePeriodId(periods: Period[], maxCount: number): number {

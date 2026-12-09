@@ -9,7 +9,7 @@ import { cabinetsApi } from '../api/cabinets'
 import {
   addPeriodBeforeEarliest,
   generateDefaultPeriods,
-  sortAndRenumberPeriods,
+  normalizePeriodsState,
   validatePeriods,
 } from '../utils/periodGenerator'
 import {
@@ -142,14 +142,14 @@ export default function AnalyticsDashboards() {
     if (saved) {
       try {
         const parsed = JSON.parse(saved) as Period[]
-        if (validatePeriods(parsed) && parsed.length <= MAX_DASHBOARD_PERIODS) {
-          return sortAndRenumberPeriods(parsed.slice(0, MAX_DASHBOARD_PERIODS))
+        if (validatePeriods(parsed)) {
+          return normalizePeriodsState(parsed, MAX_DASHBOARD_PERIODS)
         }
       } catch {
         /* ignore */
       }
     }
-    return generateDefaultPeriods().slice(0, MAX_DASHBOARD_PERIODS)
+    return normalizePeriodsState(generateDefaultPeriods(), MAX_DASHBOARD_PERIODS)
   })
 
   const [articleSearchText, setArticleSearchText] = useState('')
@@ -434,25 +434,33 @@ export default function AnalyticsDashboards() {
     let dateTo = dates[1]
     if (dateFrom.isAfter(dateTo)) dateFrom = dateTo
     setPeriods((prev) =>
-      sortAndRenumberPeriods(
+      normalizePeriodsState(
         prev.map((p) =>
           p.uid === periodUid
             ? { ...p, dateFrom: dateFrom.format('YYYY-MM-DD'), dateTo: dateTo.format('YYYY-MM-DD') }
             : p
-        )
+        ),
+        MAX_DASHBOARD_PERIODS,
       )
     )
   }
 
   const handleAddPeriod = () => {
-    if (periods.length >= MAX_DASHBOARD_PERIODS) return
     // Новый период — 7 дней перед самым ранним; после нумерации слева (П1). Даты остальных без изменений.
-    setPeriods(addPeriodBeforeEarliest(periods))
+    setPeriods((prev) => {
+      if (prev.length >= MAX_DASHBOARD_PERIODS) return prev
+      return normalizePeriodsState(addPeriodBeforeEarliest(prev), MAX_DASHBOARD_PERIODS)
+    })
   }
 
   const handleRemovePeriod = (periodUid: string) => {
-    if (periods.length <= 1) return
-    setPeriods(sortAndRenumberPeriods(periods.filter((p) => p.uid !== periodUid)))
+    setPeriods((prev) => {
+      if (prev.length <= 1) return prev
+      return normalizePeriodsState(
+        prev.filter((p) => p.uid !== periodUid),
+        MAX_DASHBOARD_PERIODS,
+      )
+    })
   }
 
   const selectedCount = originalArticles.filter((a) => !excludedNmIds.has(a.nmId)).length

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { DatePicker, Tooltip } from 'antd'
 import { CalendarOutlined, CloseOutlined, PlusOutlined } from '@ant-design/icons'
 import dayjs, { type Dayjs } from 'dayjs'
@@ -20,6 +20,7 @@ interface DashboardPeriodCardsProps {
 
 /**
  * Цветные плашки периодов: полный ряд, даты текстом, цвет по номеру периода.
+ * Один общий DatePicker вне сетки — календарь не попадает в grid и не плодит «лишние» карточки.
  */
 export default function DashboardPeriodCards({
   periods,
@@ -27,8 +28,16 @@ export default function DashboardPeriodCards({
   onRemovePeriod,
   onAddPeriod,
 }: DashboardPeriodCardsProps) {
+  const [editingUid, setEditingUid] = useState<string | null>(null)
   const atMax = periods.length >= MAX_DASHBOARD_PERIODS
   const columns = periods.length + 1
+
+  const editingPeriod = useMemo(
+    () => (editingUid == null ? null : periods.find((period) => period.uid === editingUid) ?? null),
+    [editingUid, periods],
+  )
+
+  const closePicker = () => setEditingUid(null)
 
   return (
     <div>
@@ -43,11 +52,11 @@ export default function DashboardPeriodCards({
       >
         {periods.map((period) => (
           <PeriodCard
-            /* Стабильный uid: id перенумеровывается, даты могут совпадать — ключ по датам ломал список. */
             key={period.uid}
             period={period}
             canRemove={periods.length > 1}
-            onPeriodChange={onPeriodChange}
+            active={editingUid === period.uid}
+            onEdit={() => setEditingUid(period.uid)}
             onRemovePeriod={onRemovePeriod}
           />
         ))}
@@ -97,6 +106,40 @@ export default function DashboardPeriodCards({
       >
         Даты начала и окончания периода включены в расчёт
       </div>
+
+      {/* Один picker на весь блок: портал в body, вне CSS grid. */}
+      <DatePicker.RangePicker
+        locale={locale.DatePicker}
+        value={
+          editingPeriod
+            ? [dayjs(editingPeriod.dateFrom), dayjs(editingPeriod.dateTo)]
+            : null
+        }
+        onChange={(dates) => {
+          if (editingUid == null || !dates?.[0] || !dates?.[1]) return
+          onPeriodChange(editingUid, [dates[0], dates[1]])
+          closePicker()
+        }}
+        allowClear={false}
+        inputReadOnly
+        format="DD.MM.YYYY"
+        open={editingUid != null && editingPeriod != null}
+        onOpenChange={(open) => {
+          if (!open) closePicker()
+        }}
+        getPopupContainer={() => document.body}
+        style={{
+          position: 'fixed',
+          left: 0,
+          top: 0,
+          opacity: 0,
+          pointerEvents: 'none',
+          width: 0,
+          height: 0,
+          overflow: 'hidden',
+        }}
+      />
+
       <style>{`
         @media (max-width: 1100px) {
           #dashboard-periods .dashboard-period-grid {
@@ -116,15 +159,16 @@ export default function DashboardPeriodCards({
 function PeriodCard({
   period,
   canRemove,
-  onPeriodChange,
+  active,
+  onEdit,
   onRemovePeriod,
 }: {
   period: Period
   canRemove: boolean
-  onPeriodChange: (periodUid: string, dates: [Dayjs, Dayjs]) => void
+  active: boolean
+  onEdit: () => void
   onRemovePeriod: (periodUid: string) => void
 }) {
-  const [pickerOpen, setPickerOpen] = useState(false)
   const accent = periodColorById(period.id)
   const bg = periodBgColorById(period.id)
   const fromLabel = dayjs(period.dateFrom).format('DD.MM.YYYY')
@@ -135,11 +179,11 @@ function PeriodCard({
       style={{
         backgroundColor: bg,
         borderRadius: 14,
-        border: `1px solid ${accent}33`,
+        border: `1px solid ${active ? accent : `${accent}33`}`,
         padding: '10px 12px 12px',
         minWidth: 0,
         position: 'relative',
-        boxShadow: `0 1px 0 ${accent}22`,
+        boxShadow: active ? `0 0 0 2px ${accent}55` : `0 1px 0 ${accent}22`,
       }}
     >
       <div
@@ -199,7 +243,7 @@ function PeriodCard({
 
       <button
         type="button"
-        onClick={() => setPickerOpen(true)}
+        onClick={onEdit}
         style={{
           width: '100%',
           border: 'none',
@@ -222,31 +266,6 @@ function PeriodCard({
           {fromLabel} → {toLabel}
         </span>
       </button>
-
-      <DatePicker.RangePicker
-        locale={locale.DatePicker}
-        value={[dayjs(period.dateFrom), dayjs(period.dateTo)]}
-        onChange={(dates) => {
-          if (dates?.[0] && dates?.[1]) {
-            onPeriodChange(period.uid, [dates[0], dates[1]])
-            setPickerOpen(false)
-          }
-        }}
-        allowClear={false}
-        inputReadOnly
-        format="DD.MM.YYYY"
-        open={pickerOpen}
-        onOpenChange={setPickerOpen}
-        style={{
-          position: 'absolute',
-          opacity: 0,
-          pointerEvents: 'none',
-          width: 0,
-          height: 0,
-          overflow: 'hidden',
-        }}
-        getPopupContainer={(node) => node.parentElement ?? document.body}
-      />
     </div>
   )
 }
