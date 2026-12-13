@@ -196,7 +196,7 @@ function KpiCard({
         borderRadius: 14,
         border: `1px solid ${colors.border}`,
         boxShadow: shadows.sm,
-        padding: '10px 10px 8px',
+        padding: '10px 10px 11px',
         display: 'flex',
         flexDirection: 'column',
         gap: 6,
@@ -230,9 +230,9 @@ function KpiCard({
             {formatKpiValue(value == null ? null : Number(value), def)}
           </div>
         </div>
-        <div style={{ flex: '1 1 58%', minWidth: 72, height: 28 }}>
+        <div style={{ flex: '1 1 58%', minWidth: 72, height: 34, overflow: 'visible' }}>
           <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={sparkData} margin={{ top: 1, right: 1, left: 0, bottom: 0 }}>
+            <AreaChart data={sparkData} margin={{ top: 4, right: 3, left: 1, bottom: 4 }}>
               <defs>
                 <linearGradient id={`kpi-spark-${def.key}`} x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stopColor={tone.fg} stopOpacity={0.3} />
@@ -320,7 +320,8 @@ function KpiCard({
                 fontSize: 10,
                 fontWeight: 500,
                 color: colors.textSecondary,
-                lineHeight: 1.15,
+                lineHeight: 1.2,
+                paddingBottom: 1,
               }}
             >
               {formatKpiSparkValue(p.v, def)}
