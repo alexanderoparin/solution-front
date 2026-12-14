@@ -17,9 +17,16 @@ import { useWorkContextForAdmin } from '../hooks/useWorkContextForAdmin'
 import { useStoredCabinet } from '../hooks/useStoredCabinet'
 import { useCampaignManagePaywall } from '../hooks/useCampaignManagePaywall'
 import { bidderStatusColor, bidderStatusIcon, bidderStatusLabel, parseBidderStatus } from '../utils/bidderStatus'
+import {
+  readBidderCampaignsSearch,
+  readBidderCampaignsStatus,
+  writeBidderCampaignsSearch,
+  writeBidderCampaignsStatus,
+  type BidderStatusFilterStored,
+} from '../utils/bidderCampaignsFilterStorage'
 import { ONBOARDING_TARGETS } from '../onboarding/targets'
 
-type BidderStatusFilter = 'all' | 'running' | 'waiting' | 'off'
+type BidderStatusFilter = BidderStatusFilterStored
 
 dayjs.locale('ru')
 
@@ -141,6 +148,12 @@ export default function BidderCampaigns() {
   const { cabinetId: sellerCabinetId, setCabinetId: setSellerCabinetId } = useStoredCabinet(myCabinets)
 
   const selectedCabinetId = isAdmin ? workContext.selectedCabinetId : sellerCabinetId
+
+  /** Восстанавливаем поиск/статус при смене кабинета (как фильтр в Товарах). */
+  useEffect(() => {
+    setCampaignSearchQuery(readBidderCampaignsSearch(selectedCabinetId))
+    setFilterStatus(readBidderCampaignsStatus(selectedCabinetId))
+  }, [selectedCabinetId])
 
   const { guardAction, guardClick } = useCampaignManagePaywall(
     selectedSellerId,
@@ -548,14 +561,21 @@ export default function BidderCampaigns() {
                   placeholder="Поиск по ID кампании или названию"
                   prefix={<SearchOutlined style={{ color: colors.textMuted }} />}
                   value={campaignSearchQuery}
-                  onChange={(e) => setCampaignSearchQuery(e.target.value)}
+                  onChange={(e) => {
+                    const next = e.target.value
+                    setCampaignSearchQuery(next)
+                    writeBidderCampaignsSearch(selectedCabinetId, next)
+                  }}
                   allowClear
                   style={{ maxWidth: 360, borderRadius: borderRadius.sm }}
                 />
                 <Select
                   placeholder="Статус"
                   value={filterStatus}
-                  onChange={setFilterStatus}
+                  onChange={(next: BidderStatusFilter) => {
+                    setFilterStatus(next)
+                    writeBidderCampaignsStatus(selectedCabinetId, next)
+                  }}
                   options={[
                     { value: 'all', label: 'Все' },
                     { value: 'running', label: 'Работает' },
