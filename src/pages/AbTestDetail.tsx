@@ -1,7 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { Button, InputNumber, Modal, Radio, Select, Spin, Tooltip, message } from 'antd'
-import { EditOutlined, PauseCircleOutlined, PlayCircleOutlined, StarFilled } from '@ant-design/icons'
+import { Button, InputNumber, Modal, Radio, Select, Spin, Tooltip, Upload, message } from 'antd'
+import {
+  CloseOutlined,
+  EditOutlined,
+  PauseCircleOutlined,
+  PictureOutlined,
+  PlayCircleOutlined,
+  StarFilled,
+} from '@ant-design/icons'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import Header from '../components/Header'
 import Breadcrumbs from '../components/Breadcrumbs'
@@ -31,6 +38,9 @@ import type { CabinetTokenType } from '../types/api'
 /** Минимальный интервал ротации по времени для базового токена (fullstats ≤ 1/час). */
 const BASIC_TOKEN_MIN_INTERVAL_MINUTES = 60
 const AB_TESTS_LIST_PATH = '/advertising/ab-test'
+/** Размер превью варианта в модалке редактирования. */
+const EDIT_VARIANT_PREVIEW_W = 112
+const EDIT_VARIANT_PREVIEW_H = 150
 
 function useIsNarrow(maxWidthPx = 900): boolean {
   const [narrow, setNarrow] = useState(() =>
@@ -556,12 +566,16 @@ function EditAbTestSettingsModal({
     disabled: isBasicToken && v < BASIC_TOKEN_MIN_INTERVAL_MINUTES,
   }))
 
+  const applyTestUpdate = (data: AbTest) => {
+    queryClient.setQueryData(['abTest', test.id, sellerId, cabinetId], data)
+    queryClient.invalidateQueries({ queryKey: ['abTests'] })
+  }
+
   const mutation = useMutation({
     mutationFn: (request: UpdateAbTestSettingsRequest) =>
       abTestApi.updateSettings(test.id, request, sellerId, cabinetId ?? undefined),
     onSuccess: (data) => {
-      queryClient.setQueryData(['abTest', test.id, sellerId, cabinetId], data)
-      queryClient.invalidateQueries({ queryKey: ['abTests'] })
+      applyTestUpdate(data)
       message.success('Настройки теста обновлены')
       onClose()
     },
@@ -569,6 +583,33 @@ function EditAbTestSettingsModal({
       message.error(err?.response?.data?.error ?? err?.response?.data?.message ?? 'Не удалось сохранить настройки')
     },
   })
+
+  const addVariantsMutation = useMutation({
+    mutationFn: (files: File[]) =>
+      abTestApi.addVariants(test.id, files, sellerId, cabinetId ?? undefined),
+    onSuccess: (data) => {
+      applyTestUpdate(data)
+      message.success('Фото добавлены')
+    },
+    onError: (err: { response?: { data?: { error?: string; message?: string } } }) => {
+      message.error(err?.response?.data?.error ?? err?.response?.data?.message ?? 'Не удалось добавить фото')
+    },
+  })
+
+  const deleteVariantMutation = useMutation({
+    mutationFn: (variantId: number) =>
+      abTestApi.deleteVariant(test.id, variantId, sellerId, cabinetId ?? undefined),
+    onSuccess: (data) => {
+      applyTestUpdate(data)
+      message.success('Фото удалено')
+    },
+    onError: (err: { response?: { data?: { error?: string; message?: string } } }) => {
+      message.error(err?.response?.data?.error ?? err?.response?.data?.message ?? 'Не удалось удалить фото')
+    },
+  })
+
+  const photosBusy = addVariantsMutation.isPending || deleteVariantMutation.isPending
+  const canDeleteVariant = test.variants.length > 2
 
   const submit = () => {
     if (rotationMode === 'ROTATION_BY_VIEWS' && (rotationViewsThreshold == null || rotationViewsThreshold < 1)) {
@@ -603,10 +644,145 @@ function EditAbTestSettingsModal({
       okText="Сохранить"
       cancelText="Отмена"
       confirmLoading={mutation.isPending}
+      okButtonProps={{ disabled: photosBusy }}
       destroyOnClose
-      width={isNarrow ? 'calc(100vw - 24px)' : 480}
+      width={isNarrow ? 'calc(100vw - 24px)' : 560}
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+        <div>
+          <div style={{ fontWeight: 600, marginBottom: 8 }}>Варианты фото</div>
+          <div style={{ color: '#64748B', fontSize: 13, marginBottom: 8 }}>
+            Исходное фото удалить нельзя. Минимум два варианта. Добавление и удаление применяются сразу.
+          </div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'flex-start' }}>
+            {test.variants.map((v) => {
+              const canRemove = !v.control && canDeleteVariant
+              return (
+                <div
+                  key={v.id}
+                  style={{
+                    position: 'relative',
+                    width: EDIT_VARIANT_PREVIEW_W,
+                    height: EDIT_VARIANT_PREVIEW_H,
+                    borderRadius: 8,
+                    overflow: 'hidden',
+                    background: '#F1F5F9',
+                    flexShrink: 0,
+                    outline: v.control ? `1px solid ${colors.border}` : undefined,
+                  }}
+                >
+                  <AbTestVariantImage
+                    testId={test.id}
+                    variantId={v.id}
+                    hasLocalImage={v.hasLocalImage}
+                    photoUrl={v.photoUrl}
+                    previewUrl={v.previewUrl}
+                    sellerId={sellerId}
+                    cabinetId={cabinetId}
+                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                  />
+                  {v.control ? (
+                    <div
+                      style={{
+                        position: 'absolute',
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        padding: '2px 6px',
+                        fontSize: 11,
+                        fontWeight: 600,
+                        color: '#fff',
+                        background: 'rgba(15, 23, 42, 0.65)',
+                        textAlign: 'center',
+                      }}
+                    >
+                      Исходное
+                    </div>
+                  ) : null}
+                  {canRemove ? (
+                    <button
+                      type="button"
+                      aria-label="Удалить вариант"
+                      disabled={photosBusy}
+                      onClick={() => {
+                        Modal.confirm({
+                          title: 'Удалить это фото из теста?',
+                          content: 'Статистика варианта будет потеряна. Действие нельзя отменить.',
+                          okText: 'Удалить',
+                          okButtonProps: { danger: true },
+                          cancelText: 'Отмена',
+                          onOk: () => deleteVariantMutation.mutateAsync(v.id),
+                        })
+                      }}
+                      style={{
+                        position: 'absolute',
+                        top: 6,
+                        right: 6,
+                        width: 22,
+                        height: 22,
+                        border: 'none',
+                        borderRadius: '50%',
+                        background: 'rgba(15, 23, 42, 0.65)',
+                        color: '#fff',
+                        cursor: photosBusy ? 'not-allowed' : 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        padding: 0,
+                        opacity: photosBusy ? 0.5 : 1,
+                      }}
+                    >
+                      <CloseOutlined style={{ fontSize: 10 }} />
+                    </button>
+                  ) : null}
+                </div>
+              )
+            })}
+
+            <Upload.Dragger
+              multiple
+              accept=".jpg,.jpeg,.png,.bmp,.gif,.webp"
+              showUploadList={false}
+              disabled={photosBusy}
+              beforeUpload={(file, fileList) => {
+                // Один batch на выбор файлов: реагируем только на первый элемент списка.
+                if (fileList[0] === file) {
+                  const batch = fileList.map((f) => f as unknown as File)
+                  addVariantsMutation.mutate(batch)
+                }
+                return false
+              }}
+              style={{
+                width: EDIT_VARIANT_PREVIEW_W,
+                height: EDIT_VARIANT_PREVIEW_H,
+                margin: 0,
+                opacity: photosBusy ? 0.6 : 1,
+              }}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  height: '100%',
+                  padding: '8px 6px',
+                  gap: 4,
+                  boxSizing: 'border-box',
+                }}
+              >
+                <PictureOutlined style={{ fontSize: 20, color: '#94A3B8' }} />
+                <div style={{ fontSize: 11, color: '#0F172A', lineHeight: 1.3, textAlign: 'center' }}>
+                  {addVariantsMutation.isPending ? 'Загрузка…' : 'Добавить фото'}
+                </div>
+                <div style={{ fontSize: 10, color: '#94A3B8', lineHeight: 1.25, textAlign: 'center' }}>
+                  JPG, PNG…
+                </div>
+              </div>
+            </Upload.Dragger>
+          </div>
+        </div>
+
         <div>
           <div style={{ fontWeight: 600, marginBottom: 8 }}>Периодичность ротации</div>
           <Radio.Group

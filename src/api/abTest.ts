@@ -83,6 +83,40 @@ export const abTestApi = {
     return response.data
   },
 
+  /**
+   * Добавить варианты фото к существующему тесту.
+   */
+  addVariants: async (
+    testId: number,
+    files: File[],
+    sellerId?: number,
+    cabinetId?: number,
+  ): Promise<AbTest> => {
+    const form = new FormData()
+    files.forEach((file) => form.append('files', file))
+    const response = await apiClient.post<AbTest>(
+      `/advertising/ab-tests/${testId}/variants${buildParams(sellerId, cabinetId)}`,
+      form,
+      { timeout: 120_000 },
+    )
+    return response.data
+  },
+
+  /**
+   * Удалить вариант фото (не control).
+   */
+  deleteVariant: async (
+    testId: number,
+    variantId: number,
+    sellerId?: number,
+    cabinetId?: number,
+  ): Promise<AbTest> => {
+    const response = await apiClient.delete<AbTest>(
+      `/advertising/ab-tests/${testId}/variants/${variantId}${buildParams(sellerId, cabinetId)}`,
+    )
+    return response.data
+  },
+
   getVariantImageBlob: async (
     testId: number,
     variantId: number,
