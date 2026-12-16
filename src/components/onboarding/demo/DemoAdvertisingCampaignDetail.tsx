@@ -68,9 +68,9 @@ const FUNNELS = {
       { key: 'price_with_discount', name: 'Цена со\nскидкой, руб' },
       { key: 'wb_club_discount', name: 'Скидка\nWB Клуба, %' },
       { key: 'price_with_wb_club', name: 'Цена со скидкой\nWB Клуба, руб' },
-      { key: 'price_with_spp', name: 'Цена с СПП,\nруб' },
-      { key: 'spp_amount', name: 'СПП,\nруб' },
-      { key: 'spp_percent', name: 'СПП, %' },
+      { key: 'price_with_spp', name: 'Цена со средним\nСПП, руб' },
+      { key: 'spp_amount', name: 'Среднее СПП,\nруб' },
+      { key: 'spp_percent', name: 'Среднее СПП, %' },
     ],
   },
 } as const

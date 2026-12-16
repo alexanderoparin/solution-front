@@ -29,7 +29,7 @@ export const HYPOTHESIS_CRITERIA: { key: HypothesisCriterionKey; label: string }
   { key: 'avg_pos', label: 'Средние позиции' },
   { key: 'cart_conversion', label: 'Конверсия в корзину' },
   { key: 'order_conversion', label: 'Конверсия в заказ' },
-  { key: 'spp', label: 'СПП' },
+  { key: 'spp', label: 'Среднее СПП' },
 ]
 
 export interface HypothesisCriterionValue {
