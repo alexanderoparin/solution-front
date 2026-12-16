@@ -181,6 +181,15 @@ export const userApi = {
   },
 
   /**
+   * Удаление только кабинета (без удаления пользователя). Только для ADMIN.
+   * Ответ сразу; очистка данных в фоне.
+   */
+  deleteCabinet: async (cabinetId: number): Promise<MessageResponse> => {
+    const response = await apiClient.delete<MessageResponse>(`/users/cabinets/${cabinetId}`)
+    return response.data
+  },
+
+  /**
    * Запускает обновление данных для указанного селлера.
    * Доступно только для ADMIN и MANAGER.
    */

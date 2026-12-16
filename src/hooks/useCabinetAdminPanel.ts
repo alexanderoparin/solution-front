@@ -122,6 +122,18 @@ export function useCabinetAdminPanel(sellerId: number) {
     },
   })
 
+  const deleteCabinetMutation = useMutation({
+    mutationFn: (cabinetId: number) => userApi.deleteCabinet(cabinetId),
+    onSuccess: (data) => {
+      message.success(data.message || 'Удаление кабинета запущено')
+      invalidateCabinetListCaches(queryClient, sellerId)
+    },
+    onError: (err: unknown) => {
+      const ax = err as { response?: { data?: { message?: string } } }
+      message.error(ax.response?.data?.message || 'Не удалось удалить кабинет')
+    },
+  })
+
   return {
     validateCooldown,
     validatePerformanceCooldown,
@@ -133,5 +145,6 @@ export function useCabinetAdminPanel(sellerId: number) {
     updateKeyMutation,
     triggerCabinetUpdateMutation,
     triggerCabinetStocksUpdateMutation,
+    deleteCabinetMutation,
   }
 }

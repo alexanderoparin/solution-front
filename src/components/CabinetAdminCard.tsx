@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { Button, Input, Select, Space, Tag, Tooltip, Typography, message } from 'antd'
-import { CheckCircleOutlined, EditOutlined, SyncOutlined } from '@ant-design/icons'
+import { Button, Input, Modal, Select, Space, Tag, Tooltip, Typography, message } from 'antd'
+import { CheckCircleOutlined, DeleteOutlined, EditOutlined, SyncOutlined } from '@ant-design/icons'
 import { buildScopeStatusTooltip, ScopeStatusIcon } from '../utils/scopeStatusUi'
 import type { CabinetDto, CabinetTokenType } from '../types/api'
 import { useCabinetAdminPanel } from '../hooks/useCabinetAdminPanel'
@@ -34,6 +34,7 @@ export function CabinetAdminCard({ cabinet: cab, sellerId }: { cabinet: CabinetD
     updateKeyMutation,
     triggerCabinetUpdateMutation,
     triggerCabinetStocksUpdateMutation,
+    deleteCabinetMutation,
   } = useCabinetAdminPanel(sellerId)
   const [editingKey, setEditingKey] = useState(false)
   const [editKeyValue, setEditKeyValue] = useState('')
@@ -58,9 +59,38 @@ export function CabinetAdminCard({ cabinet: cab, sellerId }: { cabinet: CabinetD
             {cab.name}
           </Text>
         </span>
-        <Text type="secondary" style={{ fontSize: 12, flexShrink: 0 }}>
-          ID кабинета: {cab.id}
-        </Text>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+          <Text type="secondary" style={{ fontSize: 12 }}>
+            ID кабинета: {cab.id}
+          </Text>
+          <Tooltip title="Удалить только кабинет (пользователь останется)">
+            <Button
+              type="link"
+              danger
+              size="small"
+              icon={<DeleteOutlined />}
+              loading={deleteCabinetMutation.isPending && deleteCabinetMutation.variables === cab.id}
+              onClick={() => {
+                Modal.confirm({
+                  title: 'Удалить кабинет?',
+                  content: (
+                    <>
+                      Кабинет <strong>«{cab.name}»</strong> будет скрыт сразу. Очистка данных займёт несколько
+                      минут. Пользователь не удаляется.
+                    </>
+                  ),
+                  okText: 'Удалить',
+                  okButtonProps: { danger: true },
+                  cancelText: 'Отмена',
+                  onOk: () => deleteCabinetMutation.mutateAsync(cab.id),
+                })
+              }}
+              style={{ padding: 0, height: 'auto' }}
+            >
+              Удалить
+            </Button>
+          </Tooltip>
+        </span>
       </div>
 
       <div style={{ marginBottom: 8 }}>

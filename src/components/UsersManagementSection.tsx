@@ -37,6 +37,7 @@ import { CabinetTableKeyColumn } from './CabinetTableKeyColumn'
 import { CabinetTableScopesColumn } from './CabinetTableScopesColumn'
 import { CabinetTableMainUpdateColumn } from './CabinetTableMainUpdateColumn'
 import { CabinetTableStocksUpdateColumn } from './CabinetTableStocksUpdateColumn'
+import { CabinetTableDeleteColumn } from './CabinetTableDeleteColumn'
 import MarketplaceTypeTag from './MarketplaceTypeTag'
 import {
   UserListItem,
@@ -522,6 +523,13 @@ export default function UsersManagementSection({
         width: 252,
         align: 'left',
         render: (_: unknown, row: ManagedCabinetRowDto) => <CabinetTableScopesColumn row={row} />,
+      },
+      {
+        title: 'Действия',
+        key: 'cabinetDelete',
+        width: 110,
+        align: 'left',
+        render: (_: unknown, row: ManagedCabinetRowDto) => <CabinetTableDeleteColumn row={row} />,
       },
     ],
     [cabinetSortBy, cabinetSortDir, role, toggleAgencyManagedMutation, validatingAllKeys, validateAllCabinetKeys],
