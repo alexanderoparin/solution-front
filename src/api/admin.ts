@@ -158,6 +158,11 @@ export const adminApi = {
     return response.data
   },
 
+  retryAllCancelledWbEvents: async (): Promise<{ message: string; updatedCount: string }> => {
+    const response = await apiClient.post<{ message: string; updatedCount: string }>('/admin/wb-events/retry-cancelled')
+    return response.data
+  },
+
   cancelWbEvent: async (eventId: number): Promise<{ message: string }> => {
     const response = await apiClient.post<{ message: string }>(`/admin/wb-events/${eventId}/cancel`)
     return response.data
@@ -210,6 +215,11 @@ export const adminApi = {
 
   retryAllFailedFinalOzonEvents: async (): Promise<{ message: string; updatedCount: string }> => {
     const response = await apiClient.post<{ message: string; updatedCount: string }>('/admin/ozon-events/retry-failed-final')
+    return response.data
+  },
+
+  retryAllCancelledOzonEvents: async (): Promise<{ message: string; updatedCount: string }> => {
+    const response = await apiClient.post<{ message: string; updatedCount: string }>('/admin/ozon-events/retry-cancelled')
     return response.data
   },
 

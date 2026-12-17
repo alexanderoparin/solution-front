@@ -4,7 +4,7 @@ import { Button, Card, Checkbox, Drawer, Grid, Input, Pagination, Segmented, Sel
 import type { ColumnsType } from 'antd/es/table'
 import type { FilterValue, SorterResult, TableCurrentDataSource, TablePaginationConfig } from 'antd/es/table/interface'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { SyncOutlined } from '@ant-design/icons'
+import { RollbackOutlined, SyncOutlined } from '@ant-design/icons'
 import dayjs from 'dayjs'
 import Header from '../components/Header'
 import Breadcrumbs from '../components/Breadcrumbs'
@@ -364,6 +364,7 @@ export default function AdminWbEvents() {
     refetchInterval: 5000,
   })
   const failedFinalCount = stats?.byStatus?.FAILED_FINAL ?? 0
+  const cancelledCount = stats?.byStatus?.CANCELLED ?? 0
 
   const { data: selectedEvent, isLoading: selectedLoading } = useQuery<ApiEventDto>({
     queryKey: [eventDetailQueryKey, selectedEventId],
@@ -393,6 +394,15 @@ export default function AdminWbEvents() {
       invalidateEvents()
     },
     onError: (e: any) => message.error(e.response?.data?.message || 'Ошибка массового retry'),
+  })
+
+  const retryAllCancelledMutation = useMutation({
+    mutationFn: () => (isOzon ? adminApi.retryAllCancelledOzonEvents() : adminApi.retryAllCancelledWbEvents()),
+    onSuccess: (result) => {
+      message.success(`${result.message}. Кол-во: ${result.updatedCount}`)
+      invalidateEvents()
+    },
+    onError: (e: any) => message.error(e.response?.data?.message || 'Ошибка массового retry отменённых'),
   })
 
   const cancelMutation = useMutation({
@@ -503,13 +513,37 @@ export default function AdminWbEvents() {
               icon={<SyncOutlined />}
               onClick={() => retryAllFailedFinalMutation.mutate()}
               loading={retryAllFailedFinalMutation.isPending}
-              disabled={failedFinalCount === 0 || retryAllFailedFinalMutation.isPending}
+              disabled={
+                failedFinalCount === 0
+                || retryAllFailedFinalMutation.isPending
+                || retryAllCancelledMutation.isPending
+              }
+            />
+          </Tooltip>
+          <Tooltip
+            title={
+              cancelledCount > 0
+                ? `Повтор всех отменённых (${cancelledCount})`
+                : 'Нет событий в статусе "Отменено"'
+            }
+          >
+            <Button
+              type="default"
+              size="small"
+              icon={<RollbackOutlined />}
+              onClick={() => retryAllCancelledMutation.mutate()}
+              loading={retryAllCancelledMutation.isPending}
+              disabled={
+                cancelledCount === 0
+                || retryAllCancelledMutation.isPending
+                || retryAllFailedFinalMutation.isPending
+              }
             />
           </Tooltip>
         </Space>
       ),
       key: 'actions',
-      width: 220,
+      width: 250,
       render: (_, row) => (
         <Space>
           <Button size="small" onClick={() => setSelectedEventId(row.id)}>Детали</Button>
