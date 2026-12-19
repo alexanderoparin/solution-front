@@ -22,6 +22,7 @@ import { colors, borderRadius } from '../styles/analytics'
 import { ONBOARDING_TARGETS } from '../onboarding/targets'
 import AbTestVariantImage from '../components/AbTestVariantImage'
 import {
+  formatDisabledSummary,
   formatFinishSummary,
   formatRotationSummary,
   formatStopSummary,
@@ -304,6 +305,9 @@ export default function AbTestDetail() {
                 <span style={{ color: '#94A3B8' }}>По завершении: </span>
                 {formatFinishSummary(test)}
               </div>
+              {test.status === 'DISABLED' ? (
+                <div>{formatDisabledSummary(test)}</div>
+              ) : null}
               {canEditSettings ? (
                 <Button type="link" icon={<EditOutlined />} onClick={() => setEditOpen(true)} style={{ padding: 0 }}>
                   Изменить

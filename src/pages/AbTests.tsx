@@ -26,6 +26,7 @@ import AbTestPaywallModal from '../components/subscription/AbTestPaywallModal'
 import { useCabinetProAccess } from '../hooks/useCabinetProAccess'
 import { ONBOARDING_TARGETS } from '../onboarding/targets'
 import {
+  formatDisabledSummary,
   formatFinishLabel,
   formatRotationLabel,
   formatStopLabel,
@@ -938,6 +939,11 @@ function AbTestCard({
           {item.nmId} · {advertLabel}
         </div>
         <div className="ab-test-card-meta" style={{ color: '#64748B', fontSize: 13, marginTop: 4 }}>{dateLabel}</div>
+        {item.status === 'DISABLED' ? (
+          <div className="ab-test-card-meta" style={{ color: '#64748B', fontSize: 13, marginTop: 4 }}>
+            {formatDisabledSummary(item)}
+          </div>
+        ) : null}
         <div className="ab-test-card-meta" style={{ color: '#64748B', fontSize: 13, marginTop: 4 }}>{formatRotationLabel(item)}</div>
         <div className="ab-test-card-meta" style={{ color: '#64748B', fontSize: 13, marginTop: 2 }}>{formatStopLabel(item)}</div>
         <div className="ab-test-card-meta" style={{ color: '#64748B', fontSize: 13, marginTop: 2 }}>{formatFinishLabel(item)}</div>

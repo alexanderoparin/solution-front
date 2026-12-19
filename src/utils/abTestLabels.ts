@@ -45,6 +45,24 @@ export function formatFinishLabel(item: AbTest): string {
   return `По завершении: ${formatFinishSummary(item)}`
 }
 
+/** Строка «почему отключён» для списка и деталки. */
+export function formatDisabledSummary(item: AbTest): string | null {
+  if (item.status !== 'DISABLED') return null
+  const parts: string[] = []
+  if (item.stopReasonLabel) {
+    parts.push(item.stopReasonLabel)
+  } else {
+    parts.push('Тест завершён')
+  }
+  if (item.stoppedByDisplay) {
+    parts.push(item.stoppedByDisplay)
+  }
+  if (item.finishedAt) {
+    parts.push(dayjs(item.finishedAt).format('DD.MM.YY HH:mm'))
+  }
+  return parts.join(' · ')
+}
+
 /** Склонение «N тест / теста / тестов». */
 export function formatAbTestsCount(count: number): string {
   const n = Math.abs(count) % 100
